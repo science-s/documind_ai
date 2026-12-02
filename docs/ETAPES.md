@@ -1,0 +1,442 @@
+# Journal des étapes
+
+## Étape 0 — Environnement et structure du projet
+
+**Objectif** : préparer les outils et organiser le code avant d'écrire la moindre ligne de logique.
+
+**Ce qu'on a fait**
+- Créé l'arborescence du projet (voir README).
+- Ajouté `.gitignore` (secrets et données lourdes exclus du dépôt) et un `requirements.txt` vide qui grandira étape par étape.
+
+**Pourquoi cette organisation**
+- Séparer `backend/` (le serveur) et `frontend/` (l'interface) : ce sont deux programmes distincts
+  qui communiquent par HTTP. On pourrait remplacer l'un sans toucher à l'autre.
+- Dans le backend, un dossier par responsabilité (IA, routes, base, sécurité...) : quand le
+  professeur demande « où est la classification ? », la réponse est évidente.
+- Les fichiers `__init__.py` font de chaque dossier un *package* Python, ce qui permet d'écrire
+  `from app.ai.ocr import ...`.
+
+**Pourquoi un environnement virtuel (`.venv`)**
+Chaque projet a ses propres versions de bibliothèques. L'environnement virtuel les isole :
+installer FastAPI pour DocuMind ne casse pas vos autres projets.
+
+**Environnement constaté (Windows)**
+
+| Outil | État | Rôle |
+|---|---|---|
+| Python 3.13.8 | Installé | Langage du projet |
+| PostgreSQL 17 | Installé | Base de données (étape 7) |
+| Docker 28.5 | Installé | Déploiement (étape 12) |
+| Tesseract 5.5.3 | Installé (langues : eng, fra, osd) | Moteur OCR (étape 3) |
+
+**Installation de Tesseract (ce qu'il faut retenir)**
+- Installateur Windows de l'université de Mannheim ; seule la langue **French** a été ajoutée
+  (98 Mo au lieu de 407 Mo pour toutes les langues). `osd` sert à détecter l'orientation de la page.
+- Le dossier `C:\Program Files\Tesseract-OCR` a été ajouté au **Path** : c'est la liste des dossiers
+  où Windows cherche un programme quand on tape son nom.
+- Piège rencontré : VS Code transmet à ses terminaux le Path lu à son démarrage. Après une
+  modification du Path, il faut fermer complètement VS Code (ou recharger le Path dans le terminal).
+
+## Étape 1 — Catégories, champs et normalisation
+
+**Objectif** : décider précisément CE QU'ON EXTRAIT, avant de savoir COMMENT l'extraire.
+
+**Fichiers créés**
+- `backend/app/schemas/fields.py` : catégories, sous-types et champs (source unique de vérité).
+- `backend/app/ai/extraction/normalize.py` : mise au format standard des dates, montants, devises, ICE.
+- `tests/test_etape1.py` : 27 tests automatiques (`python -m pytest tests -v`).
+
+**Décisions et justifications**
+- **4 catégories dont « autre »** : le système doit pouvoir dire « je ne reconnais pas ce
+  document » plutôt que classer un CV comme facture. C'est une mesure de fiabilité.
+- **Sous-types** : une facture et un reçu de caisse n'ont pas les mêmes champs (un reçu n'a
+  ni numéro de facture, ni client, ni TVA détaillée). Le sous-type fixe la liste exacte.
+- **Une source unique de vérité** : extraction, base, interface, export et évaluation lisent
+  tous `fields.py`. Ajouter un champ = une seule ligne à écrire, aucun risque d'oubli.
+- **Chaque champ a un type, un caractère obligatoire et une stratégie** (règles ou LLM).
+- **Normalisation** : dates en AAAA-MM-JJ, montants en nombre, devise à part, `None` si absent.
+  Sans elle, « 14/11/2026 » et « 14 novembre 2026 » compteraient comme une erreur en évaluation.
+- **`canonical()`** : pour comparer deux réponses, on ignore majuscules, accents et espaces.
+
+**Points techniques à savoir expliquer**
+- Montant ambigu « 1,234 » : avec 3 chiffres après la virgule, c'est un séparateur de milliers ;
+  avec 1 ou 2 chiffres (« 72,99 »), c'est une décimale. Si virgule ET point sont présents,
+  le dernier des deux est le séparateur décimal.
+- Une date impossible (31/02) renvoie `None` : on préfère « je ne sais pas » à une valeur fausse.
+- Les tests paramétrés (`@pytest.mark.parametrize`) vérifient de nombreux cas avec un seul test.
+
+## Étape 2 — Générateur de documents synthétiques
+
+**Objectif** : disposer de documents avec leur **vérité terrain** (les bonnes réponses), sans
+annoter à la main.
+
+**Fichiers** : `data/generator/generate.py`, `tests/test_etape2.py`.
+
+**Commande** : `python data/generator/generate.py --out data/synthetic --train 30 --test 12 --seed 42`
+→ 378 documents (30 d'entraînement + 12 de test par sous-type, le double pour « autre »).
+
+**Ce que produit chaque document**
+- `<id>.pdf` : PDF « natif » (texte sélectionnable, comme une facture générée par un logiciel) ;
+- `<id>.png` : la même page transformée en image dégradée, qui imite un scan ;
+- `<id>.json` : la vérité terrain (catégorie, sous-type, champs normalisés, texte exact, dégradations).
+
+**Pourquoi des données synthétiques**
+- Aucun jeu public d'attestations, ni de factures françaises avec nos champs.
+- Annoter à la main 300 documents prendrait des jours ; ici la vérité terrain est connue
+  d'avance, puisque c'est nous qui avons écrit le document.
+- Limite assumée : les résultats sur synthétique sont optimistes. Les jeux publics réels et
+  les documents réels anonymisés serviront à le vérifier (étape 11).
+
+**Choix de conception**
+- **4 gabarits par sous-type** (libellés, police, format de date et de montant différents) :
+  « Facture N° : » / « N° de facture : » / « Facture n° » / « Réf. facture : ».
+- **Séparation entraînement / test PAR GABARIT** : gabarits 0 à 2 en entraînement, gabarit 3
+  uniquement en test. Le test mesure la capacité à lire une mise en page JAMAIS VUE. Avec une
+  séparation au hasard, le même gabarit serait des deux côtés et les scores seraient gonflés
+  (une forme de fuite d'information).
+- **3 niveaux de dégradation** (propre 30 %, moyen 50 %, difficile 20 %) : résolution, rotation,
+  flou, bruit, compression JPEG. Le niveau est noté dans le JSON pour analyser les résultats par niveau.
+- **Graine aléatoire (`--seed 42`)** : relancer donne exactement les mêmes documents.
+  Les expériences sont donc reproductibles, ce qu'un jury peut demander.
+- **Données marocaines réalistes** : noms, villes, écoles, ICE à 15 chiffres, dirhams.
+- **Champs optionnels parfois absents** (ICE dans 80 % des factures, client dans 90 %) : la
+  vérité terrain contient alors `null`, ce qui permet de mesurer si le système invente une valeur.
+
+## Étape 3 — Lecture des documents et OCR
+
+**Objectif** : transformer n'importe quel document (PDF ou image) en texte.
+
+**Fichiers**
+- `backend/app/config.py` : réglages (moteur, langues, prétraitement, chemin de Tesseract).
+- `backend/app/ai/ocr/base.py` : `DocumentReader` (PDF natif ou OCR) et l'interface `OCREngine`.
+- `backend/app/ai/ocr/tesseract.py` : le moteur Tesseract.
+- `backend/app/ai/ocr/preprocess.py` : redressement, agrandissement, débruitage.
+- `experiments/common.py`, `experiments/eval_ocr.py` : expérience 1 (CER / WER).
+- `tests/test_etape3.py`.
+
+**Décisions et justifications**
+- **PDF natif lu directement (PyMuPDF), OCR seulement pour les scans** : un PDF produit par un
+  logiciel contient déjà son texte ; le lire est instantané et exact. L'OCR ne sert que quand
+  la page n'est qu'une image (moins de 40 caractères de texte natif).
+- **Interface `OCREngine`** : chaque moteur respecte le même contrat (image → texte + confiance).
+  On peut ajouter PaddleOCR sans toucher au reste : c'est ce qui rend les comparaisons simples.
+- **`image_to_data`** plutôt que `image_to_string` : on obtient la confiance de chaque mot,
+  qui servira à décider si un document doit être vérifié par un humain.
+- **Chemin de Tesseract dans la configuration** : l'OCR marche même si le Path Windows ne l'est pas.
+- **Prétraitement** : redressement par profil de projection, agrandissement si basse résolution,
+  filtre médian si l'image est bruitée. Pas de binarisation brutale.
+
+**Le profil de projection (à savoir expliquer)**
+On compte les pixels noirs de chaque ligne horizontale. Texte droit : le profil alterne nettement
+lignes pleines / interlignes vides. Texte penché : tout se mélange. On teste des angles de −8° à +8°
+(par pas de 1°, puis 0,2° autour du meilleur) et on garde le plus contrasté.
+Note : une méthode plus courante (`cv2.minAreaRect`) a été écartée : sur une page entière, elle
+détectait jusqu'à 7° sur des pages droites et faisait passer le CER de 1 % à 22 %.
+
+**Métriques**
+- **CER** (Character Error Rate) = (substitutions + suppressions + insertions) / nombre de
+  caractères attendus. 0 = parfait ; 0,05 = 5 caractères faux sur 100.
+- **WER** : même calcul au niveau des mots (plus sévère : une lettre fausse rend le mot faux).
+- Limite constatée : le CER compare des séquences, il pénalise un ordre de lecture différent
+  (bloc des totaux lu après le pied de page) même si chaque mot est juste.
+
+**Commande** : `python -m experiments.eval_ocr` → `experiments/results/exp1_ocr.csv`
+
+**Résultats de l'expérience 1 (Tesseract 5.5.3, Windows, 108 images de test)**
+
+| Niveau | n | CER sans → avec prétraitement | WER sans → avec | Temps/page sans → avec |
+|---|---|---|---|---|
+| Global | 108 | 6,84 % → 3,76 % | 8,94 % → 5,48 % | 1,30 s → 1,37 s |
+| Propre | 34 | 1,31 % → 1,31 % | 2,41 % → 2,41 % | 1,21 s → 1,20 s |
+| Moyen | 63 | 3,12 % → 2,92 % | 4,78 % → 3,55 % | 1,41 s → 1,45 s |
+| Difficile | 11 | 45,21 % → 16,14 % | 52,96 % → 26,01 % | 0,97 s → 1,39 s |
+
+**Analyse**
+1. Le prétraitement divise l'erreur globale presque par deux (−45 %) pour +0,07 s par page.
+2. Sur les images propres, résultat identique : la page est droite, l'angle estimé est sous 0,4°,
+   donc aucune rotation. Le prétraitement ne dégrade pas ce qui est déjà bon (c'était le défaut
+   de la méthode `minAreaRect`).
+3. Le gain est concentré sur les images difficiles : CER divisé par 2,8. Sans redressement,
+   Tesseract s'effondre au-delà de quelques degrés d'inclinaison.
+4. Les images difficiles sont plus RAPIDES sans prétraitement (0,97 s) : Tesseract renonce à lire
+   une partie de la page penchée. Plus rapide ne veut pas dire meilleur.
+5. Il reste 16 % d'erreur sur les images difficiles : la rotation se corrige, mais le flou fort,
+   la basse résolution (120 DPI) et la compression JPEG (qualité 35) détruisent de l'information
+   qu'aucun prétraitement ne peut recréer.
+6. Prudence statistique : le niveau difficile ne compte que 11 images ; l'ordre de grandeur est
+   fiable, le chiffre exact l'est moins.
+
+**Décision** : prétraitement activé par défaut (`OCR_PREPROCESS=true`).
+
+## Étape 4 — Classification des documents
+
+**Objectif** : reconnaître le type d'un document (facture, attestation, formulaire, autre) à partir de son texte.
+
+**Fichiers**
+- `backend/app/ai/classification/base.py` : contrat `Classifier`, nettoyage du texte, fabrique `get_classifier`.
+- `backend/app/ai/classification/keywords.py` : méthode 1, repère de base par mots-clés.
+- `backend/app/ai/classification/tfidf.py` : méthode 2, TF-IDF + régression logistique.
+- `experiments/train_classifier.py` : entraînement (avec augmentation par bruit OCR simulé).
+- `experiments/eval_classification.py` : expérience 2.
+- `tests/test_etape4.py` : 7 tests.
+
+**Commandes**
+- `python -m experiments.train_classifier` → `backend/models/tfidf_classifier.joblib`
+- `python -m experiments.eval_classification` → `experiments/results/exp2_classification.csv`
+
+**Décisions et justifications**
+- **Un repère de base (mots-clés)** : un modèle d'apprentissage n'a d'intérêt que s'il bat nettement
+  la méthode la plus naïve.
+- **TF-IDF + régression logistique** : peu de données (270 documents), pas de GPU, besoin d'un
+  modèle rapide, explicable et qui donne des probabilités.
+- **N-grammes de caractères (3 à 5)** en plus des mots : robustes aux mots abîmés par l'OCR.
+- **Chiffres remplacés par 0** : on apprend la forme (« total ttc : 0 000,00 dh »), pas les valeurs.
+- **Augmentation de données** : 2 copies bruitées par document d'entraînement (5 % et 12 % de
+  caractères abîmés) → 810 textes ; le modèle s'habitue au texte OCR sans OCRiser l'entraînement.
+- **Seuil de 0,6** : en dessous, le document est classé « autre » au lieu d'être forcé.
+- **`class_weight="balanced"`** : les attestations (3 sous-types) ne dominent pas les autres catégories.
+
+**Résultats de l'expérience 2 (108 documents de test)**
+
+| Entrée | Classifieur | Accuracy | F1 macro | F1 facture | F1 autre | Confiance moyenne |
+|---|---|---|---|---|---|---|
+| Texte natif | Mots-clés | 91,7 % | 0,903 | 0,842 | 0,769 | 0,973 |
+| Texte natif | TF-IDF | 100 % | 1,000 | 1,000 | 1,000 | 0,992 |
+| OCR Tesseract | Mots-clés | 91,7 % | 0,903 | 0,842 | 0,769 | 0,970 |
+| OCR Tesseract | TF-IDF | 100 % | 1,000 | 1,000 | 1,000 | 0,992 |
+
+**Analyse**
+1. Les 9 erreurs des mots-clés sont toutes du même type : des articles (« autre ») classés facture.
+   Cause : le comptage cherche des morceaux de texte, pas des mots. « ice » est trouvé dans
+   « pol**ice** » ou « just**ice** », « recu » dans « **recu**ler ». Corriger une règle en crée une autre :
+   c'est la limite des règles écrites à la main.
+2. Le TF-IDF bat le repère de 8,3 points d'accuracy (F1 « autre » de 0,769 à 1,000).
+3. L'OCR ne dégrade rien (mêmes scores sur texte natif et OCR) : n-grammes de caractères et
+   augmentation par bruit simulé rendent le modèle robuste à 3,76 % de CER.
+4. Les mots qui pèsent pour « attestation » sont « le, que, est, au, la » : le modèle a appris
+   qu'une attestation est rédigée en phrases, alors qu'une facture ou un formulaire est une suite
+   de libellés et de nombres (« 000 00 », « prenom », « date de »). Indice valable mais fragile.
+5. Le test « autre » ne contient que des articles, un type jamais vu à l'entraînement (lettres,
+   CV, comptes rendus) : le modèle généralise, mais sur un seul type.
+6. **100 % n'est pas une victoire à présenter tel quel** : les documents viennent tous du même
+   générateur, au vocabulaire très typé. Ce score mesure surtout la cohérence de notre générateur.
+   La vraie mesure viendra à l'étape 11 sur des documents réels (XFUND, SROIE, RVL-CDIP).
+
+## Étape 5 — Extraction par règles et contrôles de cohérence
+
+**Objectif** : trouver dans le texte la valeur de chaque champ défini dans `fields.py`, puis vérifier
+que l'ensemble est cohérent.
+
+**Fichiers**
+- `backend/app/ai/extraction/base.py` : `FieldValue` (valeur, confiance, source, alertes), `ExtractionResult`, contrat `Extractor`.
+- `backend/app/ai/extraction/rules.py` : l'extraction par règles (libellé puis valeur).
+- `backend/app/ai/extraction/validators.py` : contrôles de cohérence, ancrage dans le texte, confiance globale.
+- `experiments/common.py` : ajout de `values_match` et `FieldScorer` (précision, rappel, F1, Exact Match, invention).
+- `experiments/eval_extraction.py` : expérience 3 ; `experiments/demo_extraction.py` : démonstration sur un document.
+- `tests/test_etape5.py` : 10 tests.
+
+**Commandes**
+- `python -m experiments.eval_extraction`
+- `python -m experiments.demo_extraction` (ou suivi d'un identifiant de document)
+
+**Décisions et justifications**
+- **Libellé puis valeur** : la plupart des champs suivent un libellé (« Total TTC : »). On cherche le
+  libellé, puis la valeur au bon format sur la même ligne, sinon la ligne suivante.
+- **Confiance selon la façon dont la valeur a été trouvée** : 0,9 derrière un libellé sur la même ligne,
+  0,75 sur la ligne suivante, 0,5 en solution de repli (première date du texte, première ligne d'en-tête).
+- **Ordre de priorité des dates** : « Fait à …, le » puis « délivrée le » puis « Date : », pour ne pas
+  prendre la date de naissance ; pour les formulaires, on exclut naissance, début et fin de congé.
+- **Texte aplati pour le bénéficiaire** : les retours à la ligne sont remplacés par des espaces,
+  ce qui règle le nom coupé sur deux lignes découvert à l'étape 2.
+- **Contrôles (validators.py)** : HT + TVA = TTC à 0,05 près ; un montant manquant est déduit des deux
+  autres (alerte « calcule ») ; date future = avertissement seulement ; champ obligatoire manquant signalé.
+- **Ancrage (`is_grounded`)** : préparé pour l'étape 6, il vérifiera qu'une valeur proposée par le LLM
+  figure bien dans le texte.
+
+**Résultats de l'expérience 3 (84 documents de test avec champs, catégorie fournie)**
+
+| Entrée | Précision | Rappel | F1 micro | F1 macro | Exact Match | Taux d'invention |
+|---|---|---|---|---|---|---|
+| Texte natif | 1,000 | 0,930 | 0,964 | 0,905 | 58,3 % | 0 % |
+| OCR Tesseract | 0,985 | 0,916 | 0,949 | 0,894 | 53,6 % | 0 % |
+
+**Analyse : deux familles d'erreurs**
+1. **Erreurs des règles (généralisation)** : `numero_facture` (0/12) et `reference` (0/23) à F1 = 0.
+   Le gabarit 3, jamais vu, utilise d'autres libellés (« Réf. facture : », « N° : »). Les règles,
+   écrites à partir des gabarits 0 à 2, ne les reconnaissent pas. Même cause sur le texte natif :
+   ce n'est pas l'OCR, c'est la règle.
+2. **Erreurs de l'OCR** : « Ilyas » lu « llyas », « Technotogie », « AI Andalous », 23 lu 28, 09 lu 05.
+   La règle a trouvé le bon endroit, mais le texte lu était faux. Les chiffres confondus sont les plus
+   dangereux : la date reste plausible et aucun contrôle ne peut la détecter.
+3. **Les règles n'inventent jamais** (taux d'invention 0 %, précision ≈ 1) : quand elles ne trouvent
+   pas, elles renvoient `None` et le champ est signalé « obligatoire manquant ».
+4. **La confiance reflète l'incertitude** : sur le gabarit 3, la date et le fournisseur sont trouvés
+   en repli (confiance 0,5) ; « Total hors taxes » n'est pas reconnu, mais le contrôle le **calcule**
+   à partir du TTC et de la TVA.
+5. **L'OCR coûte peu** : 1,5 point de F1 entre texte natif et OCR.
+
+**Pourquoi ne pas simplement ajouter « Réf. facture » aux règles ?** Ce serait régler le système en
+regardant le test : une fuite d'information. En production, les libellés inconnus sont, par
+définition, inconnus. C'est la motivation de l'étape 6 : un LLM comprend que « Réf. facture » désigne
+le numéro de facture sans qu'on le lui ait écrit.
+
+## Étape 6 — LLM local et extraction hybride
+
+**Objectif** : traiter ce que les règles ne savent pas faire (libellés inconnus, texte libre) avec un
+LLM pré-entraîné, sans perdre leur fiabilité.
+
+**Installation** : Ollama 0.40.16 (installateur Windows, qui ajoute lui-même son dossier au Path),
+puis `ollama pull qwen2.5:3b` (1,9 Go). Premier test :
+`ollama run qwen2.5:3b "Quel est le numéro de facture dans : Réf. facture : INV-2024-1688 ?"`
+→ réponse « INV20241688 » : le modèle a compris la question, mais a **supprimé les tirets**.
+
+**Fichiers**
+- `backend/app/ai/llm_client.py` : appel HTTP au service Ollama (localhost:11434), schéma JSON, température 0, cache.
+- `backend/app/ai/extraction/llm.py` : extraction de tous les champs par le LLM.
+- `backend/app/ai/extraction/hybrid.py` : règles d'abord, LLM pour le texte libre et les champs manquants.
+- `backend/app/ai/classification/llm.py` : classification « zero-shot » par le LLM.
+- `experiments/eval_extraction.py`, `eval_classification.py`, `demo_extraction.py` : LLM et hybride ajoutés.
+- `tests/test_etape6.py` : 8 tests avec un faux LLM (monkeypatch).
+
+**Décisions et justifications**
+- **LLM local (Ollama + Qwen 2.5 3B)** : les documents ne quittent pas la machine (données personnelles),
+  gratuit, sans compte. Limite : lent sans carte graphique.
+- **Schéma JSON** (`format` d'Ollama) : la réponse a toujours les bons champs et les bons types.
+- **Température 0** : même question, même réponse ; indispensable pour évaluer.
+- **Consigne « recopie caractère par caractère »** : réponse au défaut observé (tirets supprimés).
+- **Hybride** : les règles gardent les dates et montants (précision ≈ 1) ; le LLM traite le texte libre
+  et les champs que les règles n'ont pas trouvés ; un seul appel par document.
+- **Garde-fous** : une valeur textuelle du LLM absente du texte reçoit l'alerte `non_trouve_dans_texte`
+  et sa confiance est divisée par deux ; si Ollama est éteint, l'hybride se replie sur les règles.
+- **Cache des réponses** dans les expériences : relancer une évaluation ne refait pas les appels.
+
+**Premier essai de l'expérience 3 (12 documents, texte OCR) — hybride version 1**
+
+| Extracteur | Précision | Rappel | F1 micro | Exact Match | Secondes par document |
+|---|---|---|---|---|---|
+| Règles | 0,969 | 0,886 | 0,925 | 33,3 % | 0,0 |
+| LLM seul | 0,775 | 0,786 | 0,780 | 8,3 % | 15,8 |
+| Hybride v1 | 0,803 | 0,814 | 0,809 | 8,3 % | 10,7 |
+
+Démonstration sur `facture_facture_test_0271` : numéro « INV-2024-1688 » trouvé par le LLM, **avec ses
+tirets** (la consigne « recopie caractère par caractère » a corrigé le défaut du premier test), 28,5 s.
+
+**Ce que le LLM a bien fait** : `numero_facture` de 0 à 1,0 et `reference` de 0 à 0,909, les deux
+champs à libellés inconnus. C'était l'objectif.
+
+**Ce qu'il a abîmé** (alors que les règles avaient trouvé juste, avec une confiance de 0,9) :
+- `periode` : « année universitaire 2024/2025 » réduit à « 2024/2025 » ;
+- `objet` : le titre « DEMANDE D'AUTORISATION DE CONGÉ » pris pour le motif ;
+- `beneficiaire` : civilité ajoutée (« M. Lucas BENNANI ») ; `marchand` : adresse ajoutée ;
+- invention : « CERTIFICAT DE STAGE » donné comme référence absente. Le contrôle d'ancrage ne
+  l'a pas détectée, car ces mots figurent bien dans le texte (limite du contrôle) ;
+- LLM seul : dates fausses (21/02 lu 08/03) et nom déformé (« LEBREVR ») : on garde les règles pour les dates.
+
+**Cause** : la v1 donnait toujours la priorité au LLM pour les champs de texte libre.
+**Correction (hybride v2)** : le LLM ne traite que les champs non trouvés par les règles, et les
+champs de texte libre trouvés en solution de repli (confiance < 0,75).
+**Méthode** : ce choix est validé sur des documents d'entraînement (`--split train`), pas sur le test,
+pour éviter la fuite d'information. Petit échantillon : 1 seul champ absent attendu, d'où un
+« taux d'invention » de 100 % (1 sur 1) à interpréter avec prudence.
+
+**Validation de l'hybride v2 (24 documents d'entraînement, texte OCR)**
+
+| Extracteur | Précision | Rappel | F1 micro | Exact Match | Secondes par document |
+|---|---|---|---|---|---|
+| Règles | 0,964 | 0,937 | 0,950 | 70,8 % | 0,0 |
+| LLM seul | 0,803 | 0,797 | 0,800 | 16,7 % | 15,8 |
+| Hybride v2 | 0,917 | 0,923 | 0,920 | 62,5 % | 6,8 |
+
+**Lecture**
+- La v2 a réglé le problème de la v1 : `periode` revient à 1,0 (le LLM n'y touche plus).
+- Biais de cette validation : ce sont des gabarits 0 à 2, ceux pour lesquels les règles ont été
+  écrites (100 % sur texte natif). Le principal apport du LLM, les libellés inconnus, ne peut pas s'y voir.
+- Quand les règles échouent ici, c'est presque toujours parce que l'OCR a abîmé le texte. Le LLM
+  remplace alors un « rien » par une valeur fausse :
+  - reçu : OCR « TOTAL A PAYER : / Espèces / 96.12 DH / 100.00 » → le LLM prend 100,00 (les espèces) ;
+  - attestation : « CIN n° CC361805 » pris pour la référence ;
+  - congé : OCR « Date : 1505/2026 » (15/05/2026 collé) pris pour le numéro de dossier ;
+  - fournisseur, organisme, marchand trouvés en repli : le LLM ajoute l'adresse ;
+  - bénéficiaire : le LLM ajoute la civilité (« M. MARTIN Zineb »).
+- Bug trouvé : le LLM écrit parfois la chaîne "null" au lieu de la valeur null.
+
+**Corrections (hybride v3)**
+1. Une **consigne par champ** (`hint` dans `fields.py`) transmise au LLM : nom sans adresse,
+   sans civilité, total ≠ espèces, référence ≠ CIN, dossier ≠ date, objet ≠ titre du formulaire,
+   période recopiée en entier. Ces consignes sont aussi notre convention d'annotation.
+2. Les réponses "null", "N/A", "inconnu"… sont traitées comme vides.
+
+**Validation de l'hybride v3 (mêmes 24 documents)**
+
+| Extracteur | F1 v2 → v3 | Exact Match v2 → v3 |
+|---|---|---|
+| Règles | 0,950 → 0,950 | 70,8 % → 70,8 % |
+| LLM seul | 0,800 → **0,880** | 16,7 % → **41,7 %** |
+| Hybride | 0,920 → 0,927 | 62,5 % → 66,7 % |
+
+**Lecture**
+- Les consignes par champ ont nettement aidé le LLM seul (+8 points de F1, Exact Match ×2,5) ;
+  dans l'hybride, `total_ttc` passe à 1,0 (le total n'est plus confondu avec les espèces).
+- Mais certaines formulations ont créé de nouvelles erreurs, typiques d'un petit modèle :
+  - le LLM **recopie le format du prompt** : « Riad Fournitures » rendu « Fournitures — Riad »
+    (le tiret « — » vient de notre mise en forme « champ : libellé — consigne ») ;
+  - il **recopie la consigne** quand l'information manque : objet = « formation ou motif de congé »
+    alors que la ligne « Motif » avait disparu à l'OCR ;
+  - « prénom et nom » l'a poussé à **inverser** l'ordre (« KETTANI Camille », « Zineb MARTIN ») ;
+  - quand l'information manque dans le texte OCR, il prend la valeur la plus proche (une date pour la
+    référence ou le numéro de dossier) au lieu de répondre null.
+- Corrections de formulation (v3.1) : mise en forme « champ (libellé). Description : … », règle
+  « ne recopie jamais une description », consigne « dans l'ordre exact du document ».
+- **Règle d'arrêt** : après v3.1, on cesse de régler le prompt. Chaque nouvelle consigne corrige
+  quelques cas et en casse d'autres ; un modèle de 3 milliards de paramètres a ses limites.
+
+**Résultat final de l'expérience 3 (TEST, 84 documents, gabarit jamais vu, texte OCR, hybride v3.1)**
+
+| Extracteur | Précision | Rappel | F1 micro | Exact Match | Taux d'invention | Secondes par document |
+|---|---|---|---|---|---|---|
+| Règles | 0,985 | 0,916 | 0,949 | 53,6 % | 0 % | 0,0 |
+| LLM seul | 0,928 | 0,930 | 0,929 | 57,1 % | 86,7 % | 15,7 |
+| **Hybride** | 0,959 | **0,984** | **0,971** | **76,2 %** | 86,7 % | 6,7 |
+
+**Analyse**
+1. L'hybride est le meilleur : F1 de 0,949 à 0,971, et surtout Exact Match de 53,6 % à 76,2 %
+   (+22,6 points). Trois documents sur quatre ne demandent plus aucune correction, contre un sur deux.
+2. Le gain vient exactement d'où on l'attendait : `numero_facture` de 0 à 1,0 et `reference` de 0 à
+   0,712, les deux champs à libellés inconnus du gabarit 3.
+3. Le LLM seul fait moins bien que les règles (0,929) : il reformule la période (« du … au ce jour »),
+   oublie des montants (HT et TVA à 0,737) et est 2,3 fois plus lent que l'hybride.
+4. **Le prix à payer : les inventions.** Quand la référence est absente du document, le LLM en
+   propose une quand même (« 2026/2027 », « 3 octobre 2026 »). La précision baisse un peu
+   (0,985 → 0,959). Le contrôle d'ancrage ne les détecte pas, car ces valeurs figurent dans le texte
+   (ce sont d'autres informations). Ces valeurs ont une confiance de 0,7 : elles seront marquées
+   « à vérifier ». Perspective : un contrôle de format de la référence.
+5. Les erreurs restantes des trois méthodes sont identiques et viennent de l'OCR (« llyas »,
+   « Technotogie », 23 lu 28) : c'est le plancher fixé par la lecture, que seule la vérification
+   humaine peut corriger.
+6. Comparaison validation / test : en validation (gabarits connus), l'hybride était légèrement sous
+   les règles (0,927 contre 0,950) ; sur le test (gabarit inconnu), il les dépasse nettement. Son
+   intérêt dépend donc de la fréquence des mises en page inconnues, qui est élevée dans la réalité.
+
+**Classification par LLM en zero-shot (expérience 2 complétée, 108 textes OCR de test)**
+
+| Classifieur | Entraînement | Accuracy | F1 macro | Confiance moyenne | Vitesse |
+|---|---|---|---|---|---|
+| Mots-clés | aucun (règles écrites à la main) | 91,7 % | 0,903 | 0,970 | instantané |
+| TF-IDF | 810 textes, quelques secondes | 100 % | 1,000 | 0,992 | quelques millisecondes |
+| LLM zero-shot | aucun (modèle pré-entraîné) | 100 % | 1,000 | 0,941 | plusieurs secondes |
+
+**Lecture**
+- Le LLM atteint 100 % **sans aucun exemple d'entraînement** : la description des catégories lui suffit.
+- Sur ces données synthétiques, TF-IDF et LLM sont à égalité : le jeu est trop facile pour les départager.
+  Les documents réels (étape 11) le feront.
+- La confiance du LLM est **déclarée** par le modèle lui-même (il écrit un nombre) ; celle du TF-IDF est une
+  **probabilité calculée**. Seule la seconde est fiable pour fixer un seuil comme « en dessous de 0,6 → autre ».
+
+**Décision** : le TF-IDF reste le classifieur de production (des milliers de fois plus rapide, probabilité
+calculée, fonctionne même si Ollama est arrêté). Le LLM reste disponible par configuration (`CLASSIFIER=llm`).
+
+**Incident d'environnement (à retenir)** : la commande `$env:Path = ...` **remplace** tout le Path du terminal
+et avait désactivé `.venv` sans que l'affichage `(.venv)` change. Conséquences : `httpx` installé dans le
+Python global, puis modèle enregistré avec scikit-learn 1.9.1 relu par la version 1.7.2 du Python global
+(erreur `no attribute 'multi_class'`). Vérification : `python -c "import sys; print(sys.executable)"`.
+Pour ajouter un dossier sans rien enlever : `$env:Path += ";<dossier>"`.

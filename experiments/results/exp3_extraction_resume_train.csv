@@ -1,0 +1,5 @@
+entree,extracteur,documents,precision_micro,rappel_micro,f1_micro,f1_macro,exact_match_doc,taux_invention,secondes_par_doc
+texte natif,règles,24,1.0,1.0,1.0,1.0,1.0,0.0,0.0
+OCR tesseract,règles,24,0.964,0.937,0.95,0.95,0.708,0.0,0.0
+OCR tesseract,llm,24,0.887,0.874,0.88,0.904,0.417,0.5,17.84
+OCR tesseract,hybride,24,0.924,0.93,0.927,0.91,0.667,0.5,6.8

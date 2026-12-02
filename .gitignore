@@ -1,0 +1,17 @@
+# Secrets : ne jamais publier
+.env
+
+# Environnement Python et fichiers générés
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Données lourdes ou personnelles (régénérables ou confidentielles)
+backend/storage/
+*.db
+data/synthetic/
+experiments/cache/
+data/real/**/*.pdf
+data/real/**/*.png
+data/real/**/*.jpg

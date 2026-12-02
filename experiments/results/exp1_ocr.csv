@@ -1,0 +1,9 @@
+moteur,pretraitement,niveau,n,CER,WER,secondes_par_page
+tesseract,non,global,108,0.0684,0.0894,1.3
+tesseract,non,propre,34,0.0131,0.0241,1.21
+tesseract,non,moyen,63,0.0312,0.0478,1.41
+tesseract,non,difficile,11,0.4521,0.5296,0.97
+tesseract,oui,global,108,0.0376,0.0548,1.37
+tesseract,oui,propre,34,0.0131,0.0241,1.2
+tesseract,oui,moyen,63,0.0292,0.0355,1.45
+tesseract,oui,difficile,11,0.1614,0.2601,1.39

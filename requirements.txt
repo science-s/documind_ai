@@ -1,0 +1,24 @@
+# Dépendances du projet DocuMind AI.
+# Ce fichier grandit à chaque étape : on n'ajoute une bibliothèque que quand on en a besoin.
+
+# Étape 1 : tests automatiques
+pytest>=8.0
+
+# Étape 2 : générateur de documents synthétiques
+faker>=25.0        # fausses données réalistes (adresses en français)
+reportlab>=4.0     # dessin des PDF
+pymupdf>=1.24      # conversion PDF -> image (et lecture des PDF à l'étape 3)
+pillow>=10.0       # manipulation d'images (rotation, flou, compression)
+numpy>=1.26        # bruit aléatoire sur les pixels
+
+# Étape 3 : lecture des documents et OCR
+pytesseract>=0.3.10              # pilote le programme Tesseract depuis Python
+opencv-python-headless>=4.9      # traitement d'image (rotation, filtres) ; "headless" = sans fenêtres
+jiwer>=3.0                       # calcul du CER et du WER
+
+# Étape 4 : classification
+scikit-learn>=1.4     # TF-IDF, régression logistique, métriques (accuracy, F1, matrice de confusion)
+joblib>=1.3           # enregistrer et recharger le modèle entraîné
+
+# Étape 6 : LLM local (Ollama)
+httpx>=0.27           # envoyer les requêtes HTTP au service Ollama
