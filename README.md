@@ -20,13 +20,15 @@ Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPE
 | `experiments/` | Scripts d'évaluation et résultats |
 | `tests/` | Tests automatiques |
 | `n8n/workflows/` | Workflow d'automatisation exporté |
+| `scripts/` | Commandes d'administration : créer les tables, démonstration de la chaîne complète |
 | `docs/` | Documentation et journal des étapes |
 
 ## Avancement
 
-Étapes 0 à 6 terminées : environnement, définition des champs, générateur de données
-synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local).
-À venir : PostgreSQL, API FastAPI, interface Streamlit, n8n, évaluation sur données réelles, Docker.
+Étapes 0 à 7 terminées : environnement, définition des champs, générateur de données
+synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local),
+base PostgreSQL et chaîne complète.
+À venir : API FastAPI, interface Streamlit, n8n, évaluation sur données réelles, Docker.
 Le détail de chaque étape et de ses résultats est dans `docs/ETAPES.md`.
 
 ## Installation (Windows)
@@ -52,7 +54,7 @@ ollama pull qwen2.5:3b
 ## Vérifier que tout fonctionne
 
 ```powershell
-python -m pytest tests -v                              # 64 tests
+python -m pytest tests -v                              # 83 tests
 python -m experiments.eval_ocr                         # OCR (CER, WER)
 python -m experiments.eval_classification --no-llm     # classification
 python -m experiments.demo_extraction --extractor hybrid
@@ -61,3 +63,17 @@ python -m experiments.eval_extraction                  # règles, LLM, hybride
 
 Le classifieur entraîné est fourni (`backend/models/tfidf_classifier.joblib`) ;
 pour le réentraîner : `python -m experiments.train_classifier`.
+
+## Base de données (étape 7)
+
+```powershell
+# 1. Dans psql -U postgres : créer l'utilisateur et la base
+#    CREATE USER documind WITH PASSWORD 'mot_de_passe';  CREATE DATABASE documind OWNER documind;
+# 2. Copier .env.example en .env et y mettre le mot de passe
+copy .env.example .env
+# 3. Créer les tables, puis traiter 5 documents de test de bout en bout
+python -m scripts.init_db
+python -m scripts.demo_pipeline
+```
+
+Sans fichier `.env`, le projet utilise une base SQLite locale (`documind.db`) : tout fonctionne aussi.

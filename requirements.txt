@@ -22,3 +22,8 @@ joblib>=1.3           # enregistrer et recharger le modèle entraîné
 
 # Étape 6 : LLM local (Ollama)
 httpx>=0.27           # envoyer les requêtes HTTP au service Ollama
+
+# Étape 7 : base de données PostgreSQL
+sqlalchemy>=2.0          # parler à la base en Python (tables = classes) plutôt qu'en SQL écrit à la main
+psycopg[binary]>=3.1     # le « pilote » : la connexion réseau entre Python et PostgreSQL
+python-dotenv>=1.0       # lire le fichier .env (adresse et mot de passe de la base)

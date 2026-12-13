@@ -25,7 +25,7 @@ installer FastAPI pour DocuMind ne casse pas vos autres projets.
 | Outil | État | Rôle |
 |---|---|---|
 | Python 3.13.8 | Installé | Langage du projet |
-| PostgreSQL 17 | Installé | Base de données (étape 7) |
+| PostgreSQL 18.3 (et 17) | Installé | Base de données (étape 7) |
 | Docker 28.5 | Installé | Déploiement (étape 12) |
 | Tesseract 5.5.3 | Installé (langues : eng, fra, osd) | Moteur OCR (étape 3) |
 
@@ -487,3 +487,72 @@ Résultat final sur le test (84 documents, gabarit jamais vu, texte OCR) :
 - Il reste 2 inventions (les années scolaires « 2026/2027 » et « 2025/2026 ») et des erreurs que seul un
   humain peut corriger : erreurs d'OCR (« llyas », « Technotogie », un 3 lu comme un 8).
 - Ces chiffres restent mesurés sur des données synthétiques ; l'étape 11 les vérifiera sur des documents réels.
+
+---
+
+## Étape 7 — Base de données PostgreSQL
+
+**Objectif** : garder une trace de chaque document, de ce que la machine a extrait, de ce que
+l'humain a corrigé, et relier pour la première fois toute la chaîne d'IA de bout en bout.
+
+**7.1 Installation**
+- Bibliothèques : `sqlalchemy` (tables en Python), `psycopg[binary]` (pilote PostgreSQL),
+  `python-dotenv` (lecture du fichier `.env`).
+- Base et utilisateur dédiés, créés dans `psql -U postgres` :
+  `CREATE USER documind WITH PASSWORD '...'; CREATE DATABASE documind OWNER documind;`
+  On n'utilise pas le compte `postgres`, qui a tous les droits sur toutes les bases.
+- `.env` (jamais publié) contient `DATABASE_URL=postgresql+psycopg://documind:...@localhost:5432/documind` ;
+  `.env.example` (publié) montre le format. Sans `.env`, le projet utilise un fichier SQLite local.
+- Vérification : PostgreSQL 18.3 répond.
+
+**7.2 Les tables** (`backend/app/db/models.py`)
+
+| Table | Contenu | Pourquoi |
+|---|---|---|
+| `users` | comptes | chaque utilisateur ne voit que ses documents (connexion à l'étape 8) |
+| `documents` | fichier (nom, type, empreinte SHA-256, chemin), statut, catégorie, confiances, texte lu | historique, filtres, doublons |
+| `extractions` | champs en JSONB, version `auto` et version `validated` | la proposition de la machine n'est jamais écrasée |
+| `corrections` | une ligne par champ corrigé : avant, après, source (règles / LLM) | vrais taux d'erreur par champ et par méthode |
+
+Choix : identifiant UUID (impossible à deviner dans une adresse web) ; contrainte unique
+(propriétaire, empreinte) contre les doublons ; champs en JSONB (une facture et une attestation
+n'ont pas les mêmes champs) ; statut en liste fermée (`en_cours`, `a_verifier`, `traite`,
+`valide`, `erreur`) ; fichier sur le disque, pas dans la base.
+
+**7.3 Connexion** (`backend/app/db/session.py`, `scripts/init_db.py`)
+- `engine` (connexions, `pool_pre_ping`), `SessionLocal`, et `session_scope()` : valide (commit)
+  si tout va bien, annule TOUT (rollback) en cas d'erreur — une transaction.
+- `python -m scripts.init_db` crée les 4 tables (vérifié dans pgAdmin et avec `psql ... -c "\dt"`).
+
+**7.4 Opérations** (`backend/app/db/crud.py`)
+- Créer un utilisateur, un document ; détecter un doublon ; enregistrer l'analyse ; lister
+  (filtres statut / catégorie) ; lire un document SEULEMENT s'il appartient à l'utilisateur ;
+  supprimer (cascade) ; statistiques.
+- `validate_document` : compare chaque valeur validée à la proposition (même règle que
+  l'évaluation), crée une ligne `corrections` par champ changé, puis une extraction `validated`.
+
+**7.5 La chaîne complète** (`backend/app/services/storage.py`, `pipeline.py`, `scripts/demo_pipeline.py`)
+- Stockage sûr : vrai type lu dans les premiers octets (signature), taille limitée à 10 Mo,
+  nom aléatoire sur le disque, empreinte SHA-256.
+- `analyze_file` : lecture → classification → extraction hybride → contrôles → confiance globale
+  → décision « à vérifier » (catégorie autre, confiance < 0,7, alerte bloquante ou identifiant refusé).
+  Le seuil 0,7 est PROVISOIRE : il sera calibré à l'étape 11.
+- `ingest_file` : contrôle du fichier → doublon ? → stockage → document `en_cours` → analyse →
+  enregistrement. Une erreur d'analyse donne le statut `erreur` avec le message, sans planter.
+
+**Résultats**
+- Tests : 16 nouveaux (`tests/test_etape7.py`, base SQLite temporaire) → **83 tests réussis**.
+- `python -m scripts.demo_pipeline` sur 5 documents de test :
+
+| Fichier | Lecture | Catégorie | Confiance | Statut |
+|---|---|---|---|---|
+| facture (scan, « Réf. facture ») | OCR | facture | 0,70 | traite |
+| reçu (PDF natif) | natif | facture | 0,69 | a_verifier |
+| attestation de scolarité (scan) | OCR | attestation | 0,82 | traite |
+| demande de congé (scan) | OCR | formulaire | 0,86 | traite |
+| document « autre » (PDF natif) | natif | autre | 0,99 | a_verifier |
+
+- Deuxième lancement : les 5 fichiers sont reconnus comme doublons et ne sont pas retraités.
+- Lecture : la facture du gabarit inconnu est complète grâce au LLM (numéro, fournisseur, total HT) ;
+  le reçu passe en vérification car sa confiance globale (0,69) est juste sous le seuil ; le
+  document « autre » part toujours en vérification, quelle que soit sa confiance.
