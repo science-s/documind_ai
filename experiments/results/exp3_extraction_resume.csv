@@ -1,5 +1,5 @@
-entree,extracteur,documents,precision_micro,rappel_micro,f1_micro,f1_macro,exact_match_doc,taux_invention,secondes_par_doc
-texte natif,règles,84,1.0,0.93,0.964,0.905,0.583,0.0,0.0
-OCR tesseract,règles,84,0.985,0.916,0.949,0.894,0.536,0.0,0.0
-OCR tesseract,llm,84,0.928,0.93,0.929,0.928,0.571,0.867,0.0
-OCR tesseract,hybride,84,0.959,0.984,0.971,0.977,0.762,0.867,0.0
+entree,extracteur,documents,precision_micro,rappel_micro,f1_micro,f1_macro,exact_match_doc,champs_vides_attendus,inventions,taux_invention,secondes_par_doc
+texte natif,règles,84,1.0,0.93,0.964,0.905,0.583,15,0,0.0,0.0
+OCR tesseract,règles,84,0.985,0.916,0.949,0.894,0.536,15,0,0.0,0.0
+OCR tesseract,llm,84,0.938,0.93,0.934,0.931,0.607,15,8,0.533,cache
+OCR tesseract,hybride,84,0.98,0.984,0.982,0.984,0.893,15,2,0.133,cache

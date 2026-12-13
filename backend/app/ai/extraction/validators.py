@@ -5,17 +5,37 @@ Règles décidées à l'étape 2 (avec vos ajustements) :
 - une date future n'est PAS une erreur (document prévisionnel possible) : simple avertissement ;
 - une valeur produite par le LLM qui n'apparaît pas dans le texte OCR est signalée
   (« non_trouve_dans_texte ») et sa confiance est divisée par deux : c'est le garde-fou
-  contre les hallucinations, et la base de la métrique « taux de champs inventés ».
+  contre les hallucinations, et la base de la métrique « taux de champs inventés » ;
+- un identifiant (numéro de facture, référence, numéro de dossier) doit contenir au moins un
+  chiffre et ne doit pas contenir de date. Décidé sur le jeu de VALIDATION, où le LLM avait
+  rendu « 26 février 2026 » comme référence, « N° » seul, et une suite de dates comme numéro
+  de dossier. La valeur refusée n'est pas perdue : elle est citée dans les avertissements,
+  pour la personne qui vérifie le document.
 """
 import re
 from datetime import date
 from difflib import SequenceMatcher
 
 from app.ai.extraction.base import ExtractionResult, FieldValue
-from app.ai.extraction.normalize import canonical
+from app.ai.extraction.normalize import DATE_ISO, DATE_NUMERIC, DATE_TEXT, MONTHS, canonical, strip_accents
 from app.schemas.fields import get_specs
 
 AMOUNT_TOLERANCE = 0.05
+IDENTIFIER_FIELDS = ("numero_facture", "reference", "numero_dossier")
+
+
+def contains_date(value: str) -> bool:
+    """Le texte contient-il une date (14/11/2026, 2026-11-14 ou 14 novembre 2026) ?"""
+    text = strip_accents(str(value))
+    if DATE_ISO.search(text) or DATE_NUMERIC.search(text):
+        return True
+    return any(m[2].lower() in MONTHS for m in DATE_TEXT.finditer(text))
+
+
+def is_valid_identifier(value) -> bool:
+    """Un identifiant a au moins un chiffre et n'est pas (ou ne contient pas) une date."""
+    text = str(value)
+    return any(c.isdigit() for c in text) and not contains_date(text)
 
 
 def is_grounded(value, text: str) -> bool:
@@ -46,6 +66,14 @@ def validate(result: ExtractionResult, text: str, today: date | None = None) -> 
         if fv.source == "llm" and spec and spec.type == "text" and not is_grounded(fv.value, text):
             fv.flags.append("non_trouve_dans_texte")
             fv.confidence *= 0.5
+
+    # 1b. Identifiants : ni une date, ni un simple libellé sans chiffre
+    for name in IDENTIFIER_FIELDS:
+        fv = f.get(name)
+        if fv is not None and fv.value is not None and not is_valid_identifier(fv.value):
+            label = specs[name].label if name in specs else name
+            result.warnings.append(f"{label} « {fv.value} » refusé : ce n'est pas un identifiant.")
+            f[name] = FieldValue(None, 0.0, fv.source, ["identifiant_refuse"])
 
     # 2a. Montant manquant déduit des deux autres (TTC = HT + TVA), marqué « calcule »
     amounts = ("total_ht", "tva", "total_ttc")

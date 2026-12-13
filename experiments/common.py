@@ -153,6 +153,10 @@ class FieldScorer:
                 "f1_micro": round(f, 3),
                 "f1_macro": round(sum(x["f1"] for x in self.per_field()) / max(1, len(self.stats)), 3),
                 "exact_match_doc": round(self.exact / max(1, self.docs), 3),
+                # Le taux seul peut tromper : 13 inventions sur 15 champs vides donnent 86,7 %.
+                # On affiche donc aussi les deux nombres qui le composent.
+                "champs_vides_attendus": self.null_fields,
+                "inventions": self.invented,
                 "taux_invention": round(self.invented / self.null_fields, 3) if self.null_fields else None}
 
 

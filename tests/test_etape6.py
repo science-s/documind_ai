@@ -10,7 +10,7 @@ from app.ai.classification import llm as llm_classif
 from app.ai.extraction import llm as llm_extr
 from app.ai.extraction.hybrid import HybridExtractor
 from app.ai.extraction.llm import LLMExtractor, json_schema_for
-from app.ai.extraction.validators import validate
+from app.ai.extraction.validators import is_valid_identifier, validate
 from app.ai.llm_client import LLMUnavailable
 from app.schemas.fields import get_specs
 
@@ -111,3 +111,23 @@ def test_consignes_par_champ_dans_le_prompt():
     from app.ai.extraction.llm import build_prompt
     prompt = build_prompt("texte", get_specs("attestation", "travail"), "travail")
     assert "sans civilité" in prompt and "jamais un numéro de CIN" in prompt
+
+
+def test_identifiants_valides_conserves():
+    for ref in ("INV-2024-1688", "FA-2026-0042", "ATT/2026/123", "RH/2025/465", "M12345"):
+        assert is_valid_identifier(ref), ref
+
+
+def test_identifiant_refuse_si_date_ou_sans_chiffre():
+    """Cas observés sur le jeu de VALIDATION (pas sur le test)."""
+    for faux in ("26 février 2026", "N°", "22/05/2026-4/06/2026-1505/2026"):
+        assert not is_valid_identifier(faux), faux
+
+
+def test_reference_inventee_refusee(monkeypatch):
+    monkeypatch.setattr(llm_extr, "chat_json", faux_llm({"numero_facture": "14/11/2026"}))
+    res = validate(LLMExtractor().extract(FACTURE, "facture"), FACTURE)
+    fv = res.fields["numero_facture"]
+    assert fv.value is None and "identifiant_refuse" in fv.flags
+    assert "obligatoire_manquant" in fv.flags                 # le champ est obligatoire : à vérifier
+    assert any("14/11/2026" in w for w in res.warnings)      # la valeur refusée reste visible

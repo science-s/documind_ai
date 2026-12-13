@@ -12,6 +12,11 @@ Leurs réponses sont mises en cache (experiments/cache/llm_cache.json) : relance
     python -m experiments.eval_extraction --limit 20     # essai rapide sur 20 documents
     python -m experiments.eval_extraction --no-llm       # règles seules
     python -m experiments.eval_extraction --split train --limit 24   # VALIDATION (voir ci-dessous)
+    python -m experiments.eval_extraction --no-cache     # sans cache : mesure le vrai temps du LLM (long)
+
+Temps par document : une réponse lue dans le cache ne prend rien. Le temps du LLM n'est donc
+affiché que s'il a vraiment été appelé pour tous les documents ; sinon la colonne indique
+« cache » au lieu d'un faux 0,0 s. Pour le mesurer : --no-cache (environ 30 minutes).
 
 Validation contre test : pour régler un choix de conception (par exemple la règle de l'hybride),
 on mesure sur des documents d'ENTRAÎNEMENT (`--split train`), jamais sur le test. Le test ne sert
@@ -31,7 +36,7 @@ from app.config import settings  # noqa: E402
 
 
 def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = None, show_errors: bool = True,
-        split: str = "test"):
+        split: str = "test", use_cache: bool = True):
     docs = [d for d in load_docs(split) if d["category"] != "autre"]   # « autre » n'a pas de champs
     if limit:
         docs = docs[::max(1, len(docs) // limit)][:limit]               # échantillon réparti sur les catégories
@@ -42,7 +47,8 @@ def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = Non
 
     plans = [("texte natif", "règles", RulesExtractor()), (ocr_name, "règles", RulesExtractor())]
     if use_llm and llm_client.is_available():
-        llm_client.enable_disk_cache(CACHE / "llm_cache.json")
+        if use_cache:
+            llm_client.enable_disk_cache(CACHE / "llm_cache.json")
         plans += [(ocr_name, "llm", LLMExtractor()), (ocr_name, "hybride", HybridExtractor())]
         print(f"LLM : {settings.ollama_model}. Comptez quelques secondes par document "
               "(seulement la première fois, ensuite le cache répond).")
@@ -54,6 +60,7 @@ def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = Non
         texts = inputs[input_name]
         scorer, by_cat = FieldScorer(), {}
         t0 = time.perf_counter()
+        cached_before = llm_client.STATS["cached"]
         for i, d in enumerate(docs, 1):
             res = validate(ext.extract(texts[d["id"]], d["category"]), texts[d["id"]])
             pred = res.values()
@@ -65,8 +72,10 @@ def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = Non
             if ext_name != "règles" and i % 10 == 0:
                 print(f"  {ext_name} : {i}/{len(docs)} documents")
         seconds = (time.perf_counter() - t0) / len(docs)
+        from_cache = llm_client.STATS["cached"] - cached_before
         summary_rows.append({"entree": input_name, "extracteur": ext_name, **scorer.summary(),
-                             "secondes_par_doc": round(seconds, 2)})
+                             # une réponse du cache ne coûte rien : on n'affiche pas un faux 0,0 s
+                             "secondes_par_doc": "cache" if from_cache else round(seconds, 2)})
         for cat, sc in by_cat.items():
             for row in sc.per_field():
                 field_rows.append({"entree": input_name, "extracteur": ext_name, "categorie": cat, **row})
@@ -101,6 +110,7 @@ if __name__ == "__main__":
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--split", default="test", choices=["test", "train"])
+    ap.add_argument("--no-cache", action="store_true", help="interroge vraiment le LLM pour mesurer son temps")
     a = ap.parse_args()
     print(f"Jeu évalué : {'TEST' if a.split == 'test' else 'VALIDATION (documents d entraînement)'}")
-    run(use_llm=not a.no_llm, limit=a.limit, split=a.split)
+    run(use_llm=not a.no_llm, limit=a.limit, split=a.split, use_cache=not a.no_cache)

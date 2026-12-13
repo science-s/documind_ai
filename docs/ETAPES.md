@@ -440,3 +440,50 @@ et avait désactivé `.venv` sans que l'affichage `(.venv)` change. Conséquence
 Python global, puis modèle enregistré avec scikit-learn 1.9.1 relu par la version 1.7.2 du Python global
 (erreur `no attribute 'multi_class'`). Vérification : `python -c "import sys; print(sys.executable)"`.
 Pour ajouter un dossier sans rien enlever : `$env:Path += ";<dossier>"`.
+
+---
+
+## Étape 6 (complément) — Lisibilité des résultats et contrôle des identifiants
+
+**Problème** : en relisant les résultats comme le ferait le professeur, deux affichages paraissaient
+bizarres, et une faiblesse réelle restait ouverte.
+
+**1. Affichage des résultats** (`experiments/common.py`, `experiments/eval_extraction.py`)
+- Le temps du LLM s'affichait 0,0 s quand les réponses venaient du cache. La colonne indique maintenant
+  « cache ». Pour mesurer le vrai temps : `python -m experiments.eval_extraction --no-cache` (environ 30 min).
+- Le taux d'invention (86,7 %) était affiché seul. Le tableau donne maintenant ses deux composantes :
+  `champs_vides_attendus` (15 sur le test) et `inventions` (13). Les 15 champs vides étaient tous des
+  `reference` d'attestations sans référence.
+
+**2. Diagnostic sur le jeu de VALIDATION** (`--split train --limit 24`), pas sur le test
+- `reference` → « 26 février 2026 » (une date) et « N° » (un libellé sans chiffre) ;
+- `numero_dossier` → « 22/05/2026-4/06/2026-1505/2026 » (des dates collées).
+Le contrôle d'ancrage ne pouvait rien : ces valeurs sont bien dans le texte, mais ce ne sont pas des identifiants.
+
+**3. Règle ajoutée** (`validators.py`, 3 tests dans `test_etape6.py`, 67 tests au total)
+Un identifiant (`numero_facture`, `reference`, `numero_dossier`) doit contenir au moins un chiffre et ne
+doit pas contenir de date. Sinon : champ vidé, alerte `identifiant_refuse`, valeur refusée citée dans les
+avertissements (la personne qui vérifie la voit). L'année scolaire « 2026/2027 », vue seulement sur le test,
+n'est volontairement PAS traitée : ce serait régler le système sur le test.
+
+**Résultats**
+
+| Hybride (texte OCR) | F1 micro | Exact Match | Inventions |
+|---|---|---|---|
+| Validation, avant → après | 0,948 → 0,954 | 75,0 % → 79,2 % | 1/2 → 0/2 |
+| **Test, avant → après (mesure finale)** | **0,971 → 0,982** | **76,2 % → 89,3 %** | **13/15 → 2/15** |
+
+Résultat final sur le test (84 documents, gabarit jamais vu, texte OCR) :
+
+| Extracteur | Précision | Rappel | F1 micro | Exact Match | Inventions |
+|---|---|---|---|---|---|
+| Règles | 0,985 | 0,916 | 0,949 | 53,6 % | 0/15 |
+| LLM seul | 0,938 | 0,930 | 0,934 | 60,7 % | 8/15 |
+| **Hybride** | **0,980** | **0,984** | **0,982** | **89,3 %** | 2/15 |
+
+**Lecture honnête**
+- Le gain est plus grand sur le test que sur la validation parce que le test contient beaucoup plus de
+  références absentes (15 contre 2) : la règle y avait davantage d'erreurs à corriger.
+- Il reste 2 inventions (les années scolaires « 2026/2027 » et « 2025/2026 ») et des erreurs que seul un
+  humain peut corriger : erreurs d'OCR (« llyas », « Technotogie », un 3 lu comme un 8).
+- Ces chiffres restent mesurés sur des données synthétiques ; l'étape 11 les vérifiera sur des documents réels.
