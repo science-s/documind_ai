@@ -25,10 +25,10 @@ Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPE
 
 ## Avancement
 
-Étapes 0 à 8 terminées : environnement, définition des champs, générateur de données
+Étapes 0 à 9 terminées : environnement, définition des champs, générateur de données
 synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local),
-base PostgreSQL et chaîne complète, API FastAPI (connexion, import, validation, statistiques, export).
-À venir : interface Streamlit, n8n, évaluation sur données réelles, Docker.
+base PostgreSQL et chaîne complète, API FastAPI (connexion, import, validation, statistiques, export), interface Streamlit.
+À venir : n8n, évaluation sur données réelles, Docker.
 Le détail de chaque étape et de ses résultats est dans `docs/ETAPES.md`.
 
 ## Installation (Windows)
@@ -54,7 +54,7 @@ ollama pull qwen2.5:3b
 ## Vérifier que tout fonctionne
 
 ```powershell
-python -m pytest tests -v                              # 110 tests
+python -m pytest tests -v                              # 125 tests
 python -m experiments.eval_ocr                         # OCR (CER, WER)
 python -m experiments.eval_classification --no-llm     # classification
 python -m experiments.demo_extraction --extractor hybrid
@@ -86,3 +86,12 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"     # copier le ré
 uvicorn app.main:app --reload --app-dir backend
 ```
 Documentation interactive : http://localhost:8000/docs (créer un compte, puis « Authorize »).
+
+## Interface (étape 9)
+
+Deux terminaux, avec l'environnement virtuel activé dans chacun :
+```powershell
+uvicorn app.main:app --reload --app-dir backend          # terminal 1 : l'API
+streamlit run frontend/app/streamlit_app.py              # terminal 2 : l'interface
+```
+Interface : http://localhost:8501 (créer un compte, puis Importer → Vérification → Historique → Tableau de bord).

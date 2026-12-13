@@ -151,9 +151,9 @@ def _auth(client, email="salma@exemple.ma"):
 def fausse_analyse(monkeypatch):
     """Remplace l'IA (OCR, classification, LLM) par une réponse fixe : on teste l'API, pas l'IA."""
     def _analyze(path, mime):
-        res = ExtractionResult("facture", "facture", {
-            "numero_facture": FieldValue("INV-2024-1688", 0.7, "llm"),
+        res = ExtractionResult("facture", "facture", {          # ordre volontairement mélangé
             "total_ttc": FieldValue(3600.0, 1.0, "rules", []),
+            "numero_facture": FieldValue("INV-2024-1688", 0.7, "llm"),
         }, warnings=["un avertissement"])
         return pipeline.Analysis(category="facture", subtype="facture", classification_confidence=0.99,
                                  text_source="ocr", text="texte lu", ocr_confidence=0.9, extraction=res,
@@ -175,6 +175,7 @@ def test_import_puis_analyse_en_tache_de_fond(client, fausse_analyse):
     champs = {f["name"]: f for f in d["fields"]}
     assert champs["numero_facture"]["value"] == "INV-2024-1688" and champs["numero_facture"]["source"] == "llm"
     assert champs["total_ttc"]["label"] == "Total TTC"                   # libellé tiré de fields.py
+    assert [f["name"] for f in d["fields"]] == ["numero_facture", "total_ttc"]   # ordre de fields.py
     assert d["warnings"] == ["un avertissement"]
 
 

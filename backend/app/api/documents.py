@@ -42,8 +42,12 @@ def to_detail(doc: Document) -> DocumentDetail:
     ext = crud.current_extraction(doc)
     fields = []
     if ext is not None:
-        labels = {s.name: s.label for s in get_specs(doc.category, doc.subtype)} if doc.category else {}
-        for name, value in ext.fields.items():
+        specs = get_specs(doc.category, doc.subtype) if doc.category else []
+        labels = {s.name: s.label for s in specs}
+        # PostgreSQL (JSONB) ne garde pas l'ordre des clés : on remet l'ordre de fields.py
+        order = [s.name for s in specs if s.name in ext.fields] + [n for n in ext.fields if n not in labels]
+        for name in order:
+            value = ext.fields[name]
             meta = (ext.field_meta or {}).get(name, {})
             fields.append(FieldOut(name=name, label=labels.get(name, name), value=value,
                                    confidence=meta.get("confidence", 0.0), source=meta.get("source", "none"),

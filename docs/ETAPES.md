@@ -620,3 +620,53 @@ démonstration de l'étape 7 ; la règle est devenue « administrateur s'il n'en
   total HT par le LLM) ; ré-import → 409 ; validation d'une correction → 200, ligne `corrections`
   (source `llm`) ; relance d'un document validé → 409 ; stats : taux de correction 0,111 (1/9) ;
   export CSV ouvert correctement dans le tableur.
+
+---
+
+## Étape 9 — Interface Streamlit
+
+**Objectif** : l'écran de l'utilisateur : importer, vérifier les champs à côté du document, corriger,
+suivre l'historique, voir les indicateurs, exporter — sans jamais voir de JSON.
+
+**Lancer** (deux terminaux, deux programmes) :
+`uvicorn app.main:app --reload --app-dir backend` puis `streamlit run frontend/app/streamlit_app.py`
+→ http://localhost:8501. Bibliothèque ajoutée : `streamlit` (≥ 1.46).
+
+**Principe d'architecture** : l'interface ne parle QU'À L'API, par HTTP. Elle n'importe ni la base
+ni l'IA : on pourrait la remplacer (application mobile, autre site) sans toucher au reste.
+
+**Fichiers** (`frontend/app/`)
+- `api_client.py` : TOUS les appels à l'API (une méthode par route), jeton ajouté automatiquement,
+  erreurs transformées en messages lisibles (`ApiError` ; 401, 409 avec l'id du doublon, 422, API éteinte).
+- `state.py` : la session (`st.session_state`) : jeton, compte, document ouvert. Streamlit
+  réexécute le script à chaque clic ; rien n'est écrit sur le disque (rafraîchir = se reconnecter).
+- `ui.py` : libellés, couleurs, formats et calculs PURS (sans Streamlit), donc testables.
+- `streamlit_app.py` : point d'entrée ; sans connexion, seul l'écran Connexion existe ; barre
+  latérale avec l'état du système (`/api/health`, mis en cache 30 s).
+- `views/` : un fichier par écran.
+
+| Écran | Rôle | Points techniques |
+|---|---|---|
+| Connexion | se connecter, créer un compte | `st.form` : envoi au clic seulement |
+| Importer | déposer plusieurs fichiers, suivre l'analyse | réponse 202 puis interrogation toutes les 2 s (polling), délai max 4 min ; doublon « déjà importé » avec bouton Ouvrir |
+| Vérification | document à gauche, champs à droite | couleurs 🟢 ≥ 0,85 · 🟠 0,6–0,85 ou alerte légère · 🔴 < 0,6 ou alerte grave ; source et confiance sous chaque champ ; seuls les champs MODIFIÉS sont envoyés ; aperçu PDF = 1re page convertie en image (PyMuPDF) ; ✅ pour un document validé |
+| Historique | tableau filtrable, actions | filtres statut / catégorie par l'API, recherche par nom ; sélection d'une ligne → ouvrir, relancer, supprimer (avec confirmation) |
+| Tableau de bord | indicateurs, graphiques, export | taux de correction réel, part des validés sans correction, corrections par champ et par source ; boutons CSV et JSON |
+
+**Problèmes trouvés pendant les essais réels, et corrigés**
+- **Ordre des champs mélangé** : PostgreSQL (JSONB) ne garde pas l'ordre des clés ; invisible dans
+  les tests (SQLite). L'API remet l'ordre de `fields.py` (test renforcé).
+- **Badge 🔴 sur un champ déjà validé** (date trouvée en repli, mais vérifiée par l'humain) : un
+  document validé affiche ✅ avec la source et la confiance d'origine.
+- `use_container_width` (déprécié) remplacé par `width="stretch"`.
+- Date d'import de l'export au format `13/12/2026 22:01`, reconnu par le tableur.
+
+**Tests** : `tests/test_etape9.py` (15 tests) — le client avec une fausse API (`httpx.MockTransport`),
+l'écran de connexion avec `AppTest` (outil de test officiel de Streamlit), et les fonctions pures
+(attente de l'analyse, couleurs, champs modifiés, aperçu PDF, historique, indicateurs) → **125 tests réussis**.
+
+**Essai réel** : import de 3 fichiers (une facture déjà importée → « déjà importé » ; une attestation
+et un formulaire → Traité, confiance 0,82 et 0,86) ; vérification et validation des trois ; historique
+filtré ; tableau de bord : 3 validés, taux de correction 4,8 % (1 champ corrigé sur 21, source LLM),
+66,7 % des documents validés sans correction ; export CSV ouvert dans le tableur.
+Ces chiffres portent sur 3 documents : ils démontrent l'indicateur, ils n'ont pas de valeur statistique.

@@ -34,3 +34,6 @@ uvicorn[standard]>=0.29  # le serveur web qui fait tourner l'API
 python-multipart>=0.0.9  # recevoir des fichiers et des formulaires (import, connexion)
 bcrypt>=4.1              # hacher les mots de passe (jamais stockés en clair)
 pyjwt>=2.8               # créer et vérifier les jetons de connexion (JWT)
+
+# Étape 9 : interface Streamlit
+streamlit>=1.46       # l'interface web, écrite en Python

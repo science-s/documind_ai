@@ -41,7 +41,9 @@ def build_rows(db: Session, owner_id: int, status: DocumentStatus | None = None,
         rows.append({
             "id": str(doc.id), "fichier": doc.filename, "categorie": doc.category, "sous_type": doc.subtype,
             "statut": doc.status.value, "version": ext.kind.value if ext else None,
-            "confiance": doc.overall_confidence, "date_import": doc.created_at.isoformat() if doc.created_at else None,
+            "confiance": doc.overall_confidence,
+            # « 13/12/2026 22:01 » (UTC) : un format que le tableur reconnaît comme une date
+            "date_import": doc.created_at.strftime("%d/%m/%Y %H:%M") if doc.created_at else None,
             "champs": dict(ext.fields) if ext else {},
         })
     return rows
