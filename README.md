@@ -25,10 +25,10 @@ Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPE
 
 ## Avancement
 
-Étapes 0 à 7 terminées : environnement, définition des champs, générateur de données
+Étapes 0 à 8 terminées : environnement, définition des champs, générateur de données
 synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local),
-base PostgreSQL et chaîne complète.
-À venir : API FastAPI, interface Streamlit, n8n, évaluation sur données réelles, Docker.
+base PostgreSQL et chaîne complète, API FastAPI (connexion, import, validation, statistiques, export).
+À venir : interface Streamlit, n8n, évaluation sur données réelles, Docker.
 Le détail de chaque étape et de ses résultats est dans `docs/ETAPES.md`.
 
 ## Installation (Windows)
@@ -54,7 +54,7 @@ ollama pull qwen2.5:3b
 ## Vérifier que tout fonctionne
 
 ```powershell
-python -m pytest tests -v                              # 83 tests
+python -m pytest tests -v                              # 110 tests
 python -m experiments.eval_ocr                         # OCR (CER, WER)
 python -m experiments.eval_classification --no-llm     # classification
 python -m experiments.demo_extraction --extractor hybrid
@@ -77,3 +77,12 @@ python -m scripts.demo_pipeline
 ```
 
 Sans fichier `.env`, le projet utilise une base SQLite locale (`documind.db`) : tout fonctionne aussi.
+
+## API (étape 8)
+
+Ajoutez au fichier `.env` une clé secrète pour signer les jetons de connexion :
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"     # copier le résultat dans SECRET_KEY=
+uvicorn app.main:app --reload --app-dir backend
+```
+Documentation interactive : http://localhost:8000/docs (créer un compte, puis « Authorize »).

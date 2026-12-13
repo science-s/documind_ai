@@ -95,7 +95,9 @@ def delete_document(db: Session, doc: Document) -> None:
 
 # ----------------------------------------------------------------------------- extractions
 def auto_extraction(doc: Document) -> Extraction | None:
-    return next((e for e in doc.extractions if e.kind == ExtractionKind.AUTO), None)
+    """La dernière version automatique (une relance de l'analyse en ajoute une nouvelle)."""
+    autos = [e for e in doc.extractions if e.kind == ExtractionKind.AUTO]
+    return autos[-1] if autos else None
 
 
 def current_extraction(doc: Document) -> Extraction | None:
@@ -156,6 +158,9 @@ def stats(db: Session, owner_id: int) -> dict:
     validated = list(db.scalars(select(Document).where(Document.owner_id == owner_id,
                                                        Document.status == DocumentStatus.VALIDE)))
     corrections = [c for d in validated for c in d.corrections]
+    # Champs passés sous les yeux d'un humain = tous les champs des documents validés
+    reviewed_fields = sum(len(auto.fields) for d in validated if (auto := auto_extraction(d)) is not None)
+    avg_conf = db.scalar(select(func.avg(Document.overall_confidence)).where(Document.owner_id == owner_id))
     return {
         "documents": sum(by_status.values()),
         "par_statut": {s.value: n for s, n in by_status.items()},
@@ -164,4 +169,8 @@ def stats(db: Session, owner_id: int) -> dict:
         "valides_sans_correction": sum(1 for d in validated if not d.corrections),
         "corrections_par_champ": dict(Counter(c.field_name for c in corrections).most_common()),
         "corrections_par_source": dict(Counter(c.source for c in corrections).most_common()),
+        "champs_verifies": reviewed_fields,
+        # LA mesure de qualité en conditions réelles : part des champs que l'humain a dû corriger
+        "taux_correction": round(len(corrections) / reviewed_fields, 3) if reviewed_fields else None,
+        "confiance_moyenne": round(float(avg_conf), 3) if avg_conf is not None else None,
     }

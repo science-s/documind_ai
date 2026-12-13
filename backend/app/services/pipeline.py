@@ -98,17 +98,42 @@ def process_document(db: Session, doc: Document) -> Document:
     return doc
 
 
-def ingest_file(db: Session, owner: User, filename: str, data: bytes,
-                storage_dir: Path | None = None) -> tuple[Document, bool]:
-    """Parcours complet d'un fichier importé. Renvoie (document, est_un_doublon).
+def register_upload(db: Session, owner: User, filename: str, data: bytes,
+                    storage_dir: Path | None = None) -> tuple[Document, bool]:
+    """Contrôle, doublon, stockage et document « en_cours », SANS analyse.
 
-    Lève storage.UnsupportedFile si le fichier est refusé (type, taille).
+    Renvoie (document, est_un_doublon). Lève storage.UnsupportedFile si le fichier est refusé.
+    L'API répond aussitôt, puis lance l'analyse en tâche de fond (process_document_by_id).
     """
     info = storage.inspect_bytes(data)                                 # 1. vrai type, taille, empreinte
     if (existing := crud.find_duplicate(db, owner.id, info.sha256)) is not None:
         return existing, True                                          # 2. déjà importé : on ne refait rien
     path = storage.save_bytes(data, info.extension, storage_dir)       # 3. rangé sous un nom aléatoire
-    doc = crud.create_document(db, owner, filename=Path(filename).name[:255], stored_path=str(path),
-                               mime_type=info.mime_type, size_bytes=info.size_bytes, sha256=info.sha256)
-    process_document(db, doc)                                          # 4. analyse + enregistrement
+    doc = crud.create_document(db, owner, filename=Path(filename).name[:255] or "document",
+                               stored_path=str(path), mime_type=info.mime_type,
+                               size_bytes=info.size_bytes, sha256=info.sha256)
     return doc, False
+
+
+def ingest_file(db: Session, owner: User, filename: str, data: bytes,
+                storage_dir: Path | None = None) -> tuple[Document, bool]:
+    """Parcours complet en une fois (scripts, n8n) : enregistrement PUIS analyse."""
+    doc, duplicate = register_upload(db, owner, filename, data, storage_dir)
+    if not duplicate:
+        process_document(db, doc)                                      # 4. analyse + enregistrement
+    return doc, duplicate
+
+
+def process_document_by_id(document_id, session_factory) -> None:
+    """Analyse en TÂCHE DE FOND : ouvre sa propre session (la requête HTTP est déjà terminée)."""
+    db = session_factory()
+    try:
+        doc = db.get(Document, document_id)
+        if doc is not None:
+            process_document(db, doc)
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

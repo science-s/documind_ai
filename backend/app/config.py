@@ -57,5 +57,12 @@ class Settings:
     # Valeur PROVISOIRE : elle sera calibrée à l'étape 11 sur un jeu de validation.
     review_threshold: float = float(_env("REVIEW_THRESHOLD", "0.7"))
 
+    # --- Sécurité de l'API (étape 8) ---
+    # Clé secrète qui SIGNE les jetons de connexion : qui la connaît peut fabriquer un jeton.
+    # Elle doit être dans .env ; sans elle, une clé aléatoire est tirée à chaque démarrage
+    # (les jetons deviennent alors invalides à chaque redémarrage du serveur).
+    secret_key: str = _env("SECRET_KEY", "")
+    access_token_minutes: int = int(_env("ACCESS_TOKEN_MINUTES", "480"))   # durée de validité : 8 heures
+
 
 settings = Settings()

@@ -556,3 +556,67 @@ n'ont pas les mêmes champs) ; statut en liste fermée (`en_cours`, `a_verifier`
 - Lecture : la facture du gabarit inconnu est complète grâce au LLM (numéro, fournisseur, total HT) ;
   le reçu passe en vérification car sa confiance globale (0,69) est juste sous le seuil ; le
   document « autre » part toujours en vérification, quelle que soit sa confiance.
+
+---
+
+## Étape 8 — API FastAPI
+
+**Objectif** : faire de DocuMind un service web. L'interface (étape 9) et n8n (étape 10) passeront
+par l'API ; aucun des deux ne touche directement à la base ou à l'IA.
+
+**Lancer** : `uvicorn app.main:app --reload --app-dir backend`, puis http://localhost:8000/docs
+(documentation interactive générée par FastAPI). Bibliothèques : `fastapi`, `uvicorn[standard]`,
+`python-multipart`, `bcrypt`, `pyjwt`.
+
+**Fichiers**
+- `backend/app/main.py` : création de l'application, tables créées au démarrage, routes branchées.
+- `backend/app/api/deps.py` : `get_db` (une session par requête : commit ou rollback),
+  `get_current_user` (jeton obligatoire), `get_session_factory` et `get_storage_dir` (remplaçables en test).
+- `backend/app/core/security.py` : bcrypt (hachage + sel, volontairement lent) ; jetons JWT signés
+  HS256 avec `SECRET_KEY` (fichier `.env`), valables 8 heures.
+- `backend/app/schemas/api.py` : formats Pydantic (vérification automatique des entrées → 422).
+- `backend/app/api/health.py`, `auth.py`, `documents.py`, `reports.py` : les routes.
+- `backend/app/services/export.py` : export CSV (Excel) et JSON.
+
+**Routes**
+
+| Méthode | Adresse | Rôle | Codes |
+|---|---|---|---|
+| GET | `/api/health` | état : base, Tesseract, classifieur, Ollama | 200 (ok / degrade / hors_service) |
+| POST | `/api/auth/register` | créer un compte (admin s'il n'en existe aucun) | 201, 409, 422 |
+| POST | `/api/auth/login` | connexion → jeton | 200, 401 |
+| GET | `/api/auth/me` | mon compte | 200, 401 |
+| POST | `/api/documents` | importer ; analyse en TÂCHE DE FOND | 202, 409 doublon, 413, 415, 401 |
+| GET | `/api/documents` | historique (filtres statut, catégorie) | 200 |
+| GET | `/api/documents/{id}` | détail : champs, libellé, confiance, source, alertes | 200, 404 |
+| GET | `/api/documents/{id}/file` | fichier d'origine, affiché (inline) | 200, 404 |
+| POST | `/api/documents/{id}/validate` | validation humaine (valeurs normalisées) | 200, 404, 409, 422 |
+| POST | `/api/documents/{id}/reprocess` | relancer l'analyse (pas si validé) | 202, 404, 409 |
+| DELETE | `/api/documents/{id}` | supprimer (base puis fichier) | 204, 404 |
+| GET | `/api/stats` | indicateurs, dont le taux de correction réel | 200 |
+| GET | `/api/export?format=csv\|json` | export | 200, 422 |
+
+**Décisions et justifications**
+- **Tâche de fond** : l'import répond tout de suite (202, `en_cours`) ; l'analyse (10 à 30 s avec le
+  LLM) continue après la réponse, dans sa propre session de base.
+- **Sécurité** : mots de passe hachés (bcrypt) ; même message et même durée de réponse pour un
+  mauvais mot de passe et un email inconnu ; un document d'un autre utilisateur répond 404 comme
+  un document inexistant ; lecture du fichier limitée à 10 Mo ; vrai type vérifié par signature.
+- **Validation** : on n'envoie que les champs corrigés ; même normalisation qu'à l'étape 1
+  (« 32 918,02 » = 32918.02, donc pas une correction) ; un document validé ne peut pas être relancé.
+- **Export pour Excel en français** : séparateur `;`, virgule décimale, UTF-8 avec BOM, et
+  protection contre l'injection de formule (texte commençant par = + - @ préfixé d'une apostrophe).
+- **Indicateur clé** : `taux_correction` = corrections ÷ champs vérifiés, mesuré sur les vraies
+  validations humaines, par champ et par source (règles / LLM).
+
+**Correction en cours de route** : « le premier compte est administrateur » comptait le compte de
+démonstration de l'étape 7 ; la règle est devenue « administrateur s'il n'en existe encore aucun ».
+
+**Résultats**
+- Tests : 27 tests d'API (`tests/test_etape8.py`, base SQLite temporaire, IA remplacée par une
+  fausse analyse) → **110 tests réussis** au total.
+- Essai réel dans /docs : import d'une facture scannée (202), analyse en arrière-plan → `traite`,
+  confiance 0,70, 8 champs justes (montants, devise, client par les règles ; numéro, fournisseur,
+  total HT par le LLM) ; ré-import → 409 ; validation d'une correction → 200, ligne `corrections`
+  (source `llm`) ; relance d'un document validé → 409 ; stats : taux de correction 0,111 (1/9) ;
+  export CSV ouvert correctement dans le tableur.

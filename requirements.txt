@@ -27,3 +27,10 @@ httpx>=0.27           # envoyer les requêtes HTTP au service Ollama
 sqlalchemy>=2.0          # parler à la base en Python (tables = classes) plutôt qu'en SQL écrit à la main
 psycopg[binary]>=3.1     # le « pilote » : la connexion réseau entre Python et PostgreSQL
 python-dotenv>=1.0       # lire le fichier .env (adresse et mot de passe de la base)
+
+# Étape 8 : API FastAPI
+fastapi>=0.110           # le framework de l'API (routes, validation des données, documentation /docs)
+uvicorn[standard]>=0.29  # le serveur web qui fait tourner l'API
+python-multipart>=0.0.9  # recevoir des fichiers et des formulaires (import, connexion)
+bcrypt>=4.1              # hacher les mots de passe (jamais stockés en clair)
+pyjwt>=2.8               # créer et vérifier les jetons de connexion (JWT)

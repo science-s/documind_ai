@@ -27,6 +27,18 @@ class UnsupportedFile(ValueError):
     """Fichier refusé : type non pris en charge, vide ou trop gros."""
 
 
+class EmptyFile(UnsupportedFile):
+    pass
+
+
+class FileTooLarge(UnsupportedFile):
+    pass
+
+
+class UnsupportedType(UnsupportedFile):
+    pass
+
+
 @dataclass
 class FileInfo:
     mime_type: str
@@ -39,13 +51,13 @@ def inspect_bytes(data: bytes, max_mb: int | None = None) -> FileInfo:
     """Vérifie le fichier et calcule son empreinte. Lève UnsupportedFile s'il est refusé."""
     max_mb = max_mb or settings.max_upload_mb
     if not data:
-        raise UnsupportedFile("Fichier vide.")
+        raise EmptyFile("Fichier vide.")
     if len(data) > max_mb * 1024 * 1024:
-        raise UnsupportedFile(f"Fichier trop volumineux (maximum {max_mb} Mo).")
+        raise FileTooLarge(f"Fichier trop volumineux (maximum {max_mb} Mo).")
     for signature, mime, ext in SIGNATURES:
         if data.startswith(signature):
             return FileInfo(mime, ext, len(data), hashlib.sha256(data).hexdigest())
-    raise UnsupportedFile("Type de fichier non pris en charge : PDF, PNG ou JPEG uniquement.")
+    raise UnsupportedType("Type de fichier non pris en charge : PDF, PNG ou JPEG uniquement.")
 
 
 def save_bytes(data: bytes, extension: str, folder: Path | None = None) -> Path:
