@@ -1,0 +1,383 @@
+{
+  "name": "DocuMind — Dossier de dépôt",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "name": "Toutes les minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "id": "toutes-les-minutes"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un dossier PAR EXÉCUTION : si une analyse dure plus d'une minute, l'exécution suivante\n// ne reprend pas les mêmes fichiers.\nconst dir = '/depot/en_traitement/' + $execution.id;\nconst cmd = 'mkdir -p ' + dir + ' /depot/entrants && cd /depot/entrants && ' +\n  'for f in *.pdf *.PDF *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG; do [ -f \"$f\" ] && mv -- \"$f\" ' + dir + '/; done; ' +\n  'ls -1 ' + dir + ' | wc -l';\nreturn [{ json: { dir, cmd } }];"
+      },
+      "name": "Préparer le lot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "id": "preparer-le-lot"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "name": "Déplacer les nouveaux fichiers",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ],
+      "id": "deplacer-les-nouveaux-fichiers"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ Number($json.stdout) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Y a-t-il des fichiers ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "y-a-t-il-des-fichiers-?"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Préparer le lot').first().json.dir }}/*",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "name": "Lire les fichiers",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        280
+      ],
+      "id": "lire-les-fichiers"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/integrations/n8n/documents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "name": "Analyser avec DocuMind",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        280
+      ],
+      "id": "analyser-avec-documind",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "DocuMindCle01",
+          "name": "Clé API DocuMind"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.a_verifier }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "À vérifier ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        180
+      ],
+      "id": "à-verifier-?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\n// Une SEULE commande pour tout le lot (le bloc « Exécuter » ne s'exécute qu'une fois) ;\n// « ; » entre les fichiers : un échec sur l'un n'empêche pas de ranger les autres.\nconst cmds = [], resultats = [];\nconst now = $now.toFormat('yyyy-MM-dd HH:mm:ss');   // heure du fuseau du workflow (Maroc)\nfor (let i = 0; i < $input.all().length; i++) {\n  const r = $input.all()[i].json;\n  const src = $('Lire les fichiers').itemMatching(i).json.fileName;\n  const dir = $('Préparer le lot').first().json.dir;\n  const dest = r.a_verifier ? '/depot/a_verifier/' : '/depot/traites/';\n  const etat = r.doublon ? 'doublon' : r.statut;\n  const ligne = [now, r.fichier, etat, r.categorie ?? '', r.confiance ?? '', r.document_id].join(';');\n  let cmd = 'mkdir -p ' + dest + ' && mv -- ' + q(dir + '/' + src) + ' ' + q(dest) +\n            ' && printf \\'%s\\\\n\\' ' + q(ligne) + ' >> /depot/journal.csv';\n  if (r.a_verifier) {\n    const alerte = now + ' | A VERIFIER | ' + r.fichier + ' | ' + (r.categorie ?? '?') +\n                   ' | confiance ' + (r.confiance ?? '?') + (r.erreur ? ' | ' + r.erreur : '') + ' | ' + r.lien;\n    cmd += ' && printf \\'%s\\\\n\\' ' + q(alerte) + ' >> /depot/ALERTES.txt';\n  }\n  cmds.push('{ ' + cmd + '; }');\n  resultats.push({ fichier: r.fichier, statut: etat, a_verifier: r.a_verifier });\n}\nreturn [{ json: { fichiers: resultats.length, resultats, cmd: cmds.join(' ; ') } }];"
+      },
+      "name": "Alerte + ranger dans a_verifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        80
+      ],
+      "id": "alerte-+-ranger-dans-a_verifier"
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\n// Une SEULE commande pour tout le lot (le bloc « Exécuter » ne s'exécute qu'une fois) ;\n// « ; » entre les fichiers : un échec sur l'un n'empêche pas de ranger les autres.\nconst cmds = [], resultats = [];\nconst now = $now.toFormat('yyyy-MM-dd HH:mm:ss');   // heure du fuseau du workflow (Maroc)\nfor (let i = 0; i < $input.all().length; i++) {\n  const r = $input.all()[i].json;\n  const src = $('Lire les fichiers').itemMatching(i).json.fileName;\n  const dir = $('Préparer le lot').first().json.dir;\n  const dest = r.a_verifier ? '/depot/a_verifier/' : '/depot/traites/';\n  const etat = r.doublon ? 'doublon' : r.statut;\n  const ligne = [now, r.fichier, etat, r.categorie ?? '', r.confiance ?? '', r.document_id].join(';');\n  let cmd = 'mkdir -p ' + dest + ' && mv -- ' + q(dir + '/' + src) + ' ' + q(dest) +\n            ' && printf \\'%s\\\\n\\' ' + q(ligne) + ' >> /depot/journal.csv';\n  if (r.a_verifier) {\n    const alerte = now + ' | A VERIFIER | ' + r.fichier + ' | ' + (r.categorie ?? '?') +\n                   ' | confiance ' + (r.confiance ?? '?') + (r.erreur ? ' | ' + r.erreur : '') + ' | ' + r.lien;\n    cmd += ' && printf \\'%s\\\\n\\' ' + q(alerte) + ' >> /depot/ALERTES.txt';\n  }\n  cmds.push('{ ' + cmd + '; }');\n  resultats.push({ fichier: r.fichier, statut: etat, a_verifier: r.a_verifier });\n}\nreturn [{ json: { fichiers: resultats.length, resultats, cmd: cmds.join(' ; ') } }];"
+      },
+      "name": "Ranger dans traites",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        280
+      ],
+      "id": "ranger-dans-traites"
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\nconst cmds = [];\nconst now = $now.toFormat('yyyy-MM-dd HH:mm:ss');   // heure du fuseau du workflow (Maroc)\nfor (let i = 0; i < $input.all().length; i++) {\n  const src = $('Lire les fichiers').itemMatching(i).json.fileName;\n  const dir = $('Préparer le lot').first().json.dir;\n  const msg = ($input.all()[i].json.error && $input.all()[i].json.error.message) || 'erreur inconnue';\n  const ligne = [now, src, 'ERREUR API', '', '', msg].join(';');\n  const cmd = 'mkdir -p /depot/erreurs/ && mv -- ' + q(dir + '/' + src) + ' /depot/erreurs/' +\n              ' && printf \\'%s\\\\n\\' ' + q(ligne) + ' >> /depot/journal.csv';\n  cmds.push('{ ' + cmd + '; }');\n}\nreturn [{ json: { fichiers: cmds.length, cmd: cmds.join(' ; ') } }];"
+      },
+      "name": "Ranger dans erreurs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        460
+      ],
+      "id": "ranger-dans-erreurs"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "name": "Exécuter (alerte)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        80
+      ],
+      "id": "executer-(alerte)"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "name": "Exécuter (classement)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        280
+      ],
+      "id": "executer-(classement)"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "name": "Exécuter (erreur)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        460
+      ],
+      "id": "executer-(erreur)"
+    }
+  ],
+  "connections": {
+    "Toutes les minutes": {
+      "main": [
+        [
+          {
+            "node": "Préparer le lot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer le lot": {
+      "main": [
+        [
+          {
+            "node": "Déplacer les nouveaux fichiers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Déplacer les nouveaux fichiers": {
+      "main": [
+        [
+          {
+            "node": "Y a-t-il des fichiers ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Y a-t-il des fichiers ?": {
+      "main": [
+        [
+          {
+            "node": "Lire les fichiers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Lire les fichiers": {
+      "main": [
+        [
+          {
+            "node": "Analyser avec DocuMind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyser avec DocuMind": {
+      "main": [
+        [
+          {
+            "node": "À vérifier ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ranger dans erreurs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À vérifier ?": {
+      "main": [
+        [
+          {
+            "node": "Alerte + ranger dans a_verifier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ranger dans traites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerte + ranger dans a_verifier": {
+      "main": [
+        [
+          {
+            "node": "Exécuter (alerte)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ranger dans traites": {
+      "main": [
+        [
+          {
+            "node": "Exécuter (classement)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ranger dans erreurs": {
+      "main": [
+        [
+          {
+            "node": "Exécuter (erreur)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Casablanca"
+  },
+  "active": false
+}

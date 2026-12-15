@@ -670,3 +670,83 @@ et un formulaire → Traité, confiance 0,82 et 0,86) ; vérification et validat
 filtré ; tableau de bord : 3 validés, taux de correction 4,8 % (1 champ corrigé sur 21, source LLM),
 66,7 % des documents validés sans correction ; export CSV ouvert dans le tableur.
 Ces chiffres portent sur 3 documents : ils démontrent l'indicateur, ils n'ont pas de valeur statistique.
+
+---
+
+## Étape 10 — Automatisation avec n8n
+
+**Objectif** : traiter des documents SANS ouvrir l'interface. On dépose un fichier dans un dossier ;
+n8n l'envoie à l'API, range le fichier selon le résultat, prévient quand un humain doit vérifier,
+et produit chaque soir un rapport. L'IA reste dans DocuMind : n8n ne fait qu'orchestrer.
+
+**Installation** : n8n **2.49.9** dans Docker (commande complète dans `n8n/README.md`).
+- Le dossier `n8n\depot` de Windows est monté dans le conteneur sous `/depot`.
+- `N8N_RESTRICT_FILE_ACCESS_TO=/depot` : n8n ne peut lire et écrire QUE dans ce dossier.
+- `NODES_EXCLUDE=[]` : réactive le bloc « Execute Command », désactivé par défaut depuis n8n 2.0.
+- Le conteneur joint l'API par `http://host.docker.internal:8000` (le nom de l'ordinateur hôte vu
+  depuis Docker) ; l'API doit donc écouter sur toutes les interfaces : `--host 0.0.0.0`.
+- Un workflow ne se déclenche que s'il est **publié** (Publish).
+
+**Côté API** : `backend/app/api/integrations.py`, deux routes réservées à n8n.
+
+| Route | Rôle |
+|---|---|
+| `POST /api/integrations/n8n/documents` | reçoit un fichier, l'analyse et répond **avec le résultat** (statut, catégorie, confiance, champs, alertes, lien vers la vérification) |
+| `GET /api/integrations/n8n/report` | chiffres du jour : documents reçus par statut, documents en attente, total, taux de correction, confiance moyenne |
+
+Différences avec les routes de l'interface, et pourquoi :
+- **Authentification par clé d'API** (en-tête `X-API-Key`) au lieu d'un compte et d'un jeton : n8n
+  est une machine, pas une personne. La clé est dans `.env` (`N8N_API_KEY`), jamais dans le code ni
+  dans les fichiers JSON des workflows ; dans n8n, elle est stockée chiffrée comme « identifiant »
+  (*credential*) **Clé API DocuMind**. Comparaison en temps constant (`secrets.compare_digest`).
+  Sans clé configurée, l'intégration est désactivée (503) ; clé fausse ou absente → 401.
+- **Analyse synchrone** : l'interface reçoit 202 puis interroge l'API ; n8n, lui, a besoin du
+  résultat pour décider où ranger le fichier, donc la réponse attend la fin de l'analyse.
+- **Un doublon n'est pas une erreur** : le fichier est rangé, noté « doublon », sans être retraité.
+- Les documents sont enregistrés au nom du compte `N8N_OWNER_EMAIL` : ils apparaissent dans
+  l'Historique et la Vérification de l'interface comme ceux importés à la main.
+
+**Workflow 1 — Dossier de dépôt** (`n8n/workflows/documind_depot.json`, 13 blocs, toutes les minutes)
+
+```
+Toutes les minutes → Préparer le lot → déplacer les PDF/PNG/JPEG de entrants/ vers en_traitement/<n° d'exécution>/
+  → Y a-t-il des fichiers ? → Lire les fichiers → Analyser avec DocuMind (POST)
+       ├─ succès → À vérifier ?
+       │     ├─ oui → a_verifier/ + ligne dans ALERTES.txt + journal.csv
+       │     └─ non → traites/ + journal.csv
+       └─ erreur (API arrêtée, 500…) → erreurs/ + journal.csv
+```
+- **Lot isolé** : les fichiers sont d'abord déplacés dans un dossier propre à l'exécution ; deux
+  exécutions qui se chevauchent ne traitent jamais le même fichier.
+- « À vérifier » = statut `a_verifier` (confiance < seuil de 0,7) ou `erreur` d'analyse.
+- `journal.csv` : `date;fichier;statut;catégorie;confiance;id du document` — trace de tout ce qui passe.
+- **Sécurité des noms de fichiers** : le rangement passe par des commandes shell ; un nom comme
+  `piege$(touch PIRATE).pdf` pourrait exécuter une commande. Chaque nom est mis entre apostrophes
+  (fonction `q()`, apostrophes internes échappées), testé avec ce fichier piégé : rangé, rien exécuté.
+- **Particularité de n8n découverte en test** : le bloc « Execute Command » ne s'exécute qu'une fois
+  par lot ; chaque bloc Code produit donc UNE commande pour tout le lot (fichiers séparés par `;`,
+  pour qu'un échec sur l'un n'empêche pas de ranger les autres).
+
+**Workflow 2 — Rapport quotidien** (`n8n/workflows/documind_rapport.json`, chaque soir à 18 h)
+`Chaque soir à 18h → Demander le rapport (GET) → Rédiger le rapport → Écrire le fichier`
+→ `n8n/depot/rapports/rapport_AAAA-MM-JJ.txt`, en français (libellés lisibles, virgule décimale).
+Limite connue : le « jour » est calculé en UTC par l'API (identique à l'heure du Maroc en ce moment).
+
+**Tests** : `tests/test_etape10.py` (6 tests) — intégration désactivée sans clé (503), clé absente
+ou fausse (401), compte propriétaire inexistant, analyse synchrone puis doublon, fichier refusé,
+rapport du jour → **131 tests réussis**. Les workflows eux-mêmes ont été testés dans un vrai n8n
+2.49.9 avec une fausse API : fichier traité, fichier à vérifier, erreur 500, nom piégé, fichier
+`.txt` ignoré, rapport écrit.
+
+**Essai réel** : `facture_recu_test_0283.png` déposée dans `entrants/` → exécution réussie en 29 s
+(le premier appel charge l'OCR et le classifieur ; ils restent ensuite en mémoire) ; catégorie
+facture, confiance 0,664 < 0,7 → rangée dans `a_verifier/`, alerte dans `ALERTES.txt` avec le lien
+vers la page Vérification, et le document apparaît « À vérifier » dans l'Historique Streamlit.
+Rapport du jour (exécuté à la main) : 1 document reçu, 1 en attente, 5 au total, taux de correction
+4,8 %, confiance moyenne 0,754.
+
+**Problèmes rencontrés**
+- Fichier texte affiché « reÃ§us » dans PowerShell : le fichier est en UTF-8, c'est `Get-Content`
+  (PowerShell 5) qui le lit mal → `Get-Content -Encoding UTF8 ...`.
+- « Import from File » dans un workflow existant AJOUTE les blocs (renommés avec « 1 ») au lieu de
+  les remplacer : il faut supprimer l'ancienne chaîne, sinon le rapport partirait deux fois.

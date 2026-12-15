@@ -15,3 +15,6 @@ experiments/cache/
 data/real/**/*.pdf
 data/real/**/*.png
 data/real/**/*.jpg
+
+# Étape 10 : dossier de dépôt de n8n (documents réels, journal, alertes)
+n8n/depot/

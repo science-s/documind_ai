@@ -1,0 +1,115 @@
+{
+  "name": "DocuMind — Rapport quotidien",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "name": "Chaque soir à 18h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "id": "chaque-soir-à-18h"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8000/api/integrations/n8n/report",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "name": "Demander le rapport",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "id": "demander-le-rapport",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "DocuMindCle01",
+          "name": "Clé API DocuMind"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\nconst r = $json;\nconst pct = (v) => v == null ? '-' : (v * 100).toFixed(1).replace('.', ',') + ' %';\nconst num = (v) => v == null ? '-' : Number(v).toFixed(3).replace('.', ',');\nconst libelles = { en_cours: 'en cours', a_verifier: 'à vérifier', traite: 'traité', valide: 'validé', erreur: 'erreur' };\nconst statuts = Object.entries(r.du_jour_par_statut).map(([s, n]) => '  - ' + (libelles[s] || s) + ' : ' + n).join('\\n') || '  (aucun)';\nconst texte = [\n  'RAPPORT DOCUMIND du ' + r.date,\n  '',\n  \"Documents reçus aujourd'hui : \" + r.documents_du_jour,\n  statuts,\n  'Documents en attente de vérification : ' + r.a_verifier_en_attente,\n  'Total des documents : ' + r.total_documents,\n  'Taux de correction (validations humaines) : ' + pct(r.taux_correction),\n  'Confiance moyenne : ' + num(r.confiance_moyenne),\n].join('\\n');\nconst fichier = '/depot/rapports/rapport_' + r.date + '.txt';\nreturn [{ json: { texte, fichier, cmd: 'mkdir -p /depot/rapports && printf \\'%s\\\\n\\' ' + q(texte) + ' > ' + q(fichier) } }];"
+      },
+      "name": "Rédiger le rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "id": "rediger-le-rapport"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "name": "Écrire le fichier",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ],
+      "id": "ecrire-le-fichier"
+    }
+  ],
+  "connections": {
+    "Chaque soir à 18h": {
+      "main": [
+        [
+          {
+            "node": "Demander le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demander le rapport": {
+      "main": [
+        [
+          {
+            "node": "Rédiger le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédiger le rapport": {
+      "main": [
+        [
+          {
+            "node": "Écrire le fichier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Casablanca"
+  },
+  "active": false
+}

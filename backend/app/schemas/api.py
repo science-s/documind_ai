@@ -98,3 +98,29 @@ class StatsOut(BaseModel):
     champs_verifies: int
     taux_correction: float | None      # corrections / champs vérifiés
     confiance_moyenne: float | None
+
+
+# ----------------------------------------------------------------------------- intégration n8n (10.1)
+class N8nResult(BaseModel):
+    """Réponse SIMPLE pour n8n : de quoi décider où ranger le fichier et quoi écrire au journal."""
+    document_id: uuid.UUID
+    fichier: str
+    doublon: bool                     # déjà importé : n8n le range sans le retraiter
+    statut: str
+    a_verifier: bool                  # True -> alerte
+    categorie: str | None
+    confiance: float | None
+    champs: dict[str, str | float | None]
+    alertes: list[str]
+    erreur: str | None
+    lien: str                         # où le vérifier dans l'interface
+
+
+class N8nReport(BaseModel):
+    date: str
+    documents_du_jour: int
+    du_jour_par_statut: dict[str, int]
+    a_verifier_en_attente: int
+    total_documents: int
+    taux_correction: float | None
+    confiance_moyenne: float | None

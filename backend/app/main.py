@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
-from app.api import auth, documents, health, reports
+from app.api import auth, documents, health, integrations, reports
 from app.db.session import init_db
 
 
@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="DocuMind AI",
-    version="0.8.0",
+    version="0.10.0",
     description="Numérisation, classification et extraction intelligente de documents "
                 "(factures et reçus, attestations, formulaires), avec validation humaine.",
     lifespan=lifespan,
@@ -34,6 +34,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(reports.router)
+app.include_router(integrations.router)
 
 
 @app.get("/", include_in_schema=False)

@@ -64,5 +64,13 @@ class Settings:
     secret_key: str = _env("SECRET_KEY", "")
     access_token_minutes: int = int(_env("ACCESS_TOKEN_MINUTES", "480"))   # durée de validité : 8 heures
 
+    # --- Intégration n8n (étape 10) ---
+    # n8n s'identifie avec une CLÉ D'API (en-tête X-API-Key), pas avec un compte : c'est l'usage
+    # entre machines. Vide = intégration désactivée. Les documents reçus par n8n sont rattachés
+    # au compte N8N_OWNER_EMAIL (ils apparaissent dans son interface).
+    n8n_api_key: str = _env("N8N_API_KEY", "")
+    n8n_owner_email: str = _env("N8N_OWNER_EMAIL", "")
+    frontend_url: str = _env("FRONTEND_URL", "http://localhost:8501")
+
 
 settings = Settings()
