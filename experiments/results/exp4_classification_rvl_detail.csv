@@ -1,0 +1,17 @@
+classe_rvl,attendu,n,facture,attestation,formulaire,autre
+advertisement,autre,25,0,0,0,25
+budget,autre,25,0,0,1,24
+email,autre,25,0,0,0,25
+file_folder,autre,25,0,0,0,25
+form,formulaire,25,0,0,7,18
+handwritten,autre,25,0,0,0,25
+invoice,facture,25,4,0,0,21
+letter,autre,25,0,0,0,25
+memo,autre,25,0,0,0,25
+news_article,autre,25,0,0,0,25
+presentation,autre,25,0,0,0,25
+questionnaire,formulaire,25,0,0,12,13
+resume,autre,25,0,0,0,25
+scientific_publication,autre,25,0,0,0,25
+scientific_report,autre,25,0,0,0,25
+specification,autre,25,0,0,0,25

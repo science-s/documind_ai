@@ -1,0 +1,13 @@
+jeu,classifieur,n,accuracy,f1_macro,confiance_moyenne
+tous,mots-clés,510,0.616,0.584,0.973
+SROIE,mots-clés,60,0.983,0.992,0.999
+XFUND-fr,mots-clés,50,0.76,0.864,0.771
+RVL-CDIP,mots-clés,400,0.542,0.31,0.994
+tous,tfidf synthétique seul,510,0.739,0.546,0.625
+SROIE,tfidf synthétique seul,60,0.9,0.947,0.75
+XFUND-fr,tfidf synthétique seul,50,0.04,0.077,0.621
+RVL-CDIP,tfidf synthétique seul,400,0.802,0.394,0.607
+tous,tfidf,510,0.892,0.859,0.865
+SROIE,tfidf,60,0.983,0.992,0.985
+XFUND-fr,tfidf,50,0.98,0.99,0.968
+RVL-CDIP,tfidf,400,0.868,0.581,0.834

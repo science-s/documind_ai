@@ -100,17 +100,17 @@ def test_attente_limitee_dans_le_temps():
 
 def test_libelles():
     import ui
-    assert ui.status_label("a_verifier") == "🟠 À vérifier" and ui.confidence_text(None) == "—"
+    assert ui.status_label("a_verifier") == "À vérifier" and ui.confidence_text(None) == "—"
 
 
 # ----------------------------------------------------------------------------- 9.3 vérification
 def test_couleurs_de_confiance():
     import ui
-    assert ui.confidence_badge(0.9, []) == "🟢"
-    assert ui.confidence_badge(0.7, []) == "🟠"                        # LLM : à regarder
-    assert ui.confidence_badge(0.95, ["calcule"]) == "🟠"             # alerte légère
-    assert ui.confidence_badge(0.95, ["incoherence_montants"]) == "🔴"   # alerte grave
-    assert ui.confidence_badge(0.5, []) == "🔴"
+    assert ui.confidence_badge(0.9, []) == "ok"
+    assert ui.confidence_badge(0.7, []) == "warn"                        # LLM : à regarder
+    assert ui.confidence_badge(0.95, ["calcule"]) == "warn"             # alerte légère
+    assert ui.confidence_badge(0.95, ["incoherence_montants"]) == "bad"   # alerte grave
+    assert ui.confidence_badge(0.5, []) == "bad"
 
 
 def test_seuls_les_champs_modifies_sont_envoyes():
@@ -139,7 +139,7 @@ def test_lignes_de_l_historique_et_recherche():
             {"id": "2", "filename": "attestation.png", "status": "valide", "category": "attestation",
              "overall_confidence": 0.82, "created_at": "2026-12-13T21:10:00Z"}]
     lignes = ui.history_rows(docs, search="FACT")
-    assert len(lignes) == 1 and lignes[0]["Statut"] == "🟠 À vérifier" and lignes[0]["Catégorie"] == "Facture / reçu"
+    assert len(lignes) == 1 and lignes[0]["Statut"] == "À vérifier" and lignes[0]["Catégorie"] == "Facture / reçu"
     assert len(ui.history_rows(docs)) == 2
     assert ui.format_date(None) == "—" and ui.format_date("2026-12-13T21:08:58Z").count("/") == 2
 
@@ -154,3 +154,30 @@ def test_indicateurs_du_tableau_de_bord():
     assert k["a_verifier"] == 2 and ui.percent(k["sans_correction"]) == "66,7 %"
     assert ui.percent(k["taux_correction"]) == "4,8 %"
     assert ui.dashboard_kpis({**stats, "valides": 0})["sans_correction"] is None   # pas de division par zéro
+
+
+# ----------------------------------------------------------------------------- design (étape 11)
+def test_niveaux_de_confiance_en_couleur():
+    import ui
+    assert [ui.confidence_level(v) for v in (0.9, 0.7, 0.4, None)] == ["ok", "warn", "bad", "neutral"]
+
+
+def test_parcours_de_l_ia_explique_la_decision():
+    import ui
+    doc = {"text_source": "ocr", "ocr_confidence": 0.92, "category": "facture", "classification_confidence": 0.99,
+           "status": "a_verifier", "overall_confidence": 0.6,
+           "fields": [{"value": "Marjane", "source": "llm", "flags": []},
+                      {"value": 6.5, "source": "rules", "flags": ["incoherence_montants"]},
+                      {"value": None, "source": "none", "flags": []}]}
+    steps = ui.pipeline_steps(doc)
+    assert [s["title"] for s in steps] == ["Lecture", "Classification", "Extraction", "Contrôles", "Décision"]
+    assert steps[2]["detail"] == "2/3 champs · 1 règles, 1 llm" and steps[2]["state"] == "warn"
+    assert steps[3]["state"] == "bad"                           # alerte grave : HT + TVA ≠ TTC
+    assert steps[4]["state"] == "warn"
+
+
+def test_noms_de_fichiers_echappes_dans_le_html():
+    """Un nom de fichier piégé ne doit jamais devenir du code dans la page."""
+    import theme
+    out = theme.badge("<script>alert(1)</script>.pdf", "#2F6FB3")
+    assert "<script>" not in out and "&lt;script&gt;" in out

@@ -25,11 +25,12 @@ Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPE
 
 ## Avancement
 
-Étapes 0 à 10 terminées : environnement, définition des champs, générateur de données
+Étapes 0 à 11 terminées : environnement, définition des champs, générateur de données
 synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local),
 base PostgreSQL et chaîne complète, API FastAPI (connexion, import, validation, statistiques, export), interface Streamlit,
-automatisation n8n (dossier de dépôt surveillé, alertes, rapport quotidien).
-À venir : évaluation sur données réelles, Docker.
+automatisation n8n (dossier de dépôt surveillé, alertes, rapport quotidien), évaluation sur 510 documents
+réels (SROIE, XFUND-fr, RVL-CDIP) avec réentraînement du classifieur, et design de l'interface.
+À venir : Docker.
 Le détail de chaque étape et de ses résultats est dans `docs/ETAPES.md`.
 
 ## Installation (Windows)
@@ -55,7 +56,7 @@ ollama pull qwen2.5:3b
 ## Vérifier que tout fonctionne
 
 ```powershell
-python -m pytest tests -v                              # 131 tests
+python -m pytest tests -v                              # 146 tests
 python -m experiments.eval_ocr                         # OCR (CER, WER)
 python -m experiments.eval_classification --no-llm     # classification
 python -m experiments.demo_extraction --extractor hybrid
@@ -106,3 +107,17 @@ uvicorn app.main:app --reload --app-dir backend --host 0.0.0.0
 Ajouter au `.env` `N8N_API_KEY` (même commande `secrets.token_urlsafe(32)`) et `N8N_OWNER_EMAIL`
 (le compte DocuMind qui recevra les documents). Installation de n8n dans Docker et import des
 workflows : voir `n8n/README.md`. Ensuite, il suffit de copier un document dans `n8n\depot\entrants\`.
+
+## Évaluation sur documents réels (étape 11)
+
+```powershell
+python data/public/download.py                           # jeux publics (test + entraînement), environ 5 min
+python -m experiments.eval_real ocr                      # OCR sur de vrais scans
+python -m experiments.eval_real classification           # avant / après réentraînement
+python -m experiments.eval_real extraction               # règles, LLM, hybride (long la première fois)
+python -m experiments.eval_real extraction --texte-exact # diagnostic : sans les erreurs de l'OCR
+python -m experiments.eval_real calibration              # seuil de revue
+```
+Pour réentraîner le classifieur avec les documents réels d'entraînement :
+`python -m experiments.prepare_real_training`, puis `python -m experiments.train_classifier`.
+Résultats dans `experiments/results/exp4_*.csv` ; analyse dans `docs/ETAPES.md`.

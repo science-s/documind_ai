@@ -1,5 +1,5 @@
 entree,classifieur,accuracy,f1_macro,f1_facture,f1_attestation,f1_formulaire,f1_autre,confiance_moyenne
 texte natif,mots-clés,0.917,0.903,0.842,1.0,1.0,0.769,0.973
-texte natif,tfidf,1.0,1.0,1.0,1.0,1.0,1.0,0.992
+texte natif,tfidf,1.0,1.0,1.0,1.0,1.0,1.0,0.987
 OCR tesseract,mots-clés,0.917,0.903,0.842,1.0,1.0,0.769,0.97
-OCR tesseract,tfidf,1.0,1.0,1.0,1.0,1.0,1.0,0.992
+OCR tesseract,tfidf,1.0,1.0,1.0,1.0,1.0,1.0,0.987

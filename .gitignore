@@ -18,3 +18,8 @@ data/real/**/*.jpg
 
 # Étape 10 : dossier de dépôt de n8n (documents réels, journal, alertes)
 n8n/depot/
+
+# Étape 11 : jeux publics (recréés par data/public/download.py) et vérités terrain des documents réels (données personnelles)
+data/public/*/
+data/real/**/*.json
+data/real/**/*.jpeg

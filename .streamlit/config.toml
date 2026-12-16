@@ -1,0 +1,19 @@
+# Thème de l'interface Streamlit : style sobre, une seule couleur d'accent (bleu pétrole).
+# Streamlit lit ce fichier quand on lance l'interface depuis la racine du projet :
+#     streamlit run frontend/app/streamlit_app.py
+# Le reste du style (en-têtes, pastilles, frise du parcours de l'IA) est dans frontend/app/theme.py.
+
+[theme]
+base = "light"
+primaryColor = "#0F5E6E"              # bleu pétrole : boutons, onglets, barres de progression
+backgroundColor = "#F5F6F8"
+secondaryBackgroundColor = "#EEF1F4"  # champs de saisie
+textColor = "#18212B"
+font = "sans-serif"
+baseRadius = "0.375rem"
+
+[client]
+toolbarMode = "minimal"               # cache le bouton « Deploy » (inutile en local)
+
+[server]
+maxUploadSize = 10                    # Mo : la même limite que l'API (MAX_UPLOAD_MB), affichée dans la zone de dépôt

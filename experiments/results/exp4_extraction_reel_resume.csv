@@ -1,0 +1,4 @@
+jeu,extracteur,documents,f1_micro,precision_micro,rappel_micro,exact_match_doc,exact_match_approche,inventions,champs_vides_attendus
+SROIE,règles,60,0.659,0.68,0.639,0.333,0.467,0,0
+SROIE,llm,60,0.636,0.7,0.583,0.233,0.317,0,0
+SROIE,hybride,60,0.642,0.657,0.628,0.283,0.383,0,0

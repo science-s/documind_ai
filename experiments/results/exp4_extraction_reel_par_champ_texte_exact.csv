@@ -1,0 +1,10 @@
+jeu,extracteur,champ,n,precision,rappel,f1
+SROIE,règles,date,60,0.983,0.967,0.975
+SROIE,règles,marchand,60,0.85,0.85,0.85
+SROIE,règles,total_ttc,60,0.709,0.65,0.678
+SROIE,llm,date,60,1.0,0.983,0.992
+SROIE,llm,marchand,60,0.7,0.7,0.7
+SROIE,llm,total_ttc,60,0.867,0.433,0.578
+SROIE,hybride,date,60,0.983,0.967,0.975
+SROIE,hybride,marchand,60,0.7,0.7,0.7
+SROIE,hybride,total_ttc,60,0.678,0.667,0.672

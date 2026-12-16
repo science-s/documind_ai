@@ -2,7 +2,7 @@
 
 C'est l'écran où l'humain contrôle le travail de l'IA :
 - chaque champ montre sa valeur, sa SOURCE (règles, LLM, calcul) et sa CONFIANCE, avec une
-  couleur : 🟢 sûr, 🟠 à regarder, 🔴 à vérifier (confiance faible ou alerte) ;
+  couleur : vert sûr, orange à regarder, rouge à vérifier (confiance faible ou alerte) ;
 - l'utilisateur corrige directement dans les cases, puis clique sur « Valider » ;
 - seuls les champs MODIFIÉS sont envoyés à l'API, qui les normalise et enregistre une ligne
   « corrections » par champ changé (étape 8.4).
@@ -10,6 +10,7 @@ C'est l'écran où l'humain contrôle le travail de l'IA :
 import streamlit as st
 
 import state
+import theme
 import ui
 from api_client import ApiError
 
@@ -52,12 +53,17 @@ def _choose_document(client) -> str | None:
 
 
 def _header(doc: dict) -> None:
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Statut", ui.status_label(doc["status"]))
-    c2.metric("Catégorie", ui.category_label(doc["category"]), help=f"Sous-type : {doc.get('subtype') or '—'}")
-    c3.metric("Confiance globale", ui.confidence_text(doc["overall_confidence"]))
-    lecture = "Texte natif" if doc.get("text_source") == "native" else f"OCR ({ui.confidence_text(doc.get('ocr_confidence'))})"
-    c4.metric("Lecture", lecture)
+    """Fiche du document, puis la frise du « parcours de l'IA »."""
+    lecture = "Texte natif (PDF)" if doc.get("text_source") == "native" else "OCR"
+    theme.html(f'<div class="dm-card"><div class="dm-row" style="justify-content:space-between">'
+               f'<div class="dm-file">{theme.escape(doc["filename"])}</div>'
+               f'<div class="dm-row">{theme.category_badge(doc["category"])} {theme.status_badge(doc["status"])}</div></div>'
+               f'<div class="dm-row" style="margin-top:.8rem;gap:2.2rem">'
+               f'<div style="width:240px"><div class="dm-label">Confiance globale</div>{theme.confidence_bar(doc["overall_confidence"])}</div>'
+               f'<div><div class="dm-label">Sous-type</div>{theme.escape(doc.get("subtype") or "—")}</div>'
+               f'<div><div class="dm-label">Lecture</div>{lecture}</div></div></div>')
+    st.markdown("**Parcours de l'IA sur ce document**")
+    theme.html(theme.steps(ui.pipeline_steps(doc)))
     for warning in doc.get("warnings", []):
         st.warning(warning)
     if doc.get("error_message"):
@@ -71,21 +77,22 @@ def _fields_form(client, doc: dict) -> None:
                 "facture, d'une attestation ou d'un formulaire, puis confirmez.")
     validated = doc.get("version") == "validated"
     if validated:
-        st.caption("✅ Champs vérifiés par un humain — la source et la confiance d'origine restent affichées.")
+        st.caption("Champs vérifiés par un humain — la source et la confiance d'origine restent affichées.")
     else:
-        st.caption("🟢 sûr · 🟠 à regarder · 🔴 à vérifier — corrigez directement dans les cases.")
+        st.caption(":green[●] sûr · :orange[●] à regarder · :red[●] à vérifier — corrigez directement dans les cases.")
     typed = {}
     with st.form(f"fields_{doc['id']}"):
         for f in fields:
-            badge = "✅" if validated else ui.confidence_badge(f["confidence"], f["flags"])
+            badge = ui.LEVEL_MARKDOWN["valide" if validated else ui.confidence_badge(f["confidence"], f["flags"])]
             typed[f["name"]] = st.text_input(f"{badge} {f['label']}", value=ui.value_to_text(f["value"]),
                                              key=f"{doc['id']}_{f['name']}")
             origin = "Vérifié · source d'origine" if validated and f["source"] != "humain" else "Source"
-            details = f"{origin} : {ui.SOURCE_LABELS.get(f['source'], f['source'])} · confiance {f['confidence']:.2f}"
+            details = f"{origin} : {ui.SOURCE_LABELS.get(f['source'], f['source'])}"
             if f["flags"]:
-                details += " · ⚠️ " + ", ".join(ui.FLAG_LABELS.get(x, x) for x in f["flags"])
-            st.caption(details)
-        label = "Valider à nouveau" if doc["status"] == "valide" else "✅ Valider"
+                details += " · alerte : " + ", ".join(ui.FLAG_LABELS.get(x, x) for x in f["flags"])
+            theme.html(f'<div class="dm-row" style="margin:-.35rem 0 .55rem"><div style="width:150px">'
+                       f'{theme.confidence_bar(f["confidence"])}</div><span class="dm-muted">{theme.escape(details)}</span></div>')
+        label = "Valider à nouveau" if doc["status"] == "valide" else "Valider"
         submitted = st.form_submit_button(label, type="primary")
     if submitted:
         changes = ui.changed_fields(fields, typed)
@@ -100,14 +107,14 @@ def _fields_form(client, doc: dict) -> None:
 
 def _actions(client, doc: dict) -> None:
     c1, c2 = st.columns(2)
-    if doc["status"] not in ("valide", "en_cours") and c1.button("🔄 Relancer l'analyse", width="stretch"):
+    if doc["status"] not in ("valide", "en_cours") and c1.button("Relancer l'analyse", icon=":material/autorenew:", width="stretch"):
         try:
             client.reprocess(doc["id"])
             st.session_state["flash"] = "Analyse relancée : actualisez dans quelques secondes."
             st.rerun()
         except ApiError as exc:
             st.error(exc.message)
-    with c2.popover("🗑️ Supprimer", width="stretch"):
+    with c2.popover("Supprimer", icon=":material/delete:", width="stretch"):
         st.write("Supprimer définitivement ce document et son fichier ?")
         if st.button("Oui, supprimer", type="primary"):
             try:
@@ -120,7 +127,7 @@ def _actions(client, doc: dict) -> None:
 
 
 def render() -> None:
-    st.title("Vérification")
+    theme.page_header("Vérification", "Contrôlez le travail de l'IA : chaque champ affiche sa source et sa confiance.")
     if msg := st.session_state.pop("flash", None):
         st.success(msg)
     client = state.client()
@@ -142,7 +149,7 @@ def render() -> None:
 
     left, right = st.columns([1, 1], gap="large")
     with left:
-        st.subheader(doc["filename"])
+        st.subheader("Document")
         try:
             data, mime = client.get_file(doc_id)
             image = preview_image(data, mime)

@@ -1,0 +1,5 @@
+jeu,pretraitement,n,CER,WER,mots_retrouves,secondes_par_page
+SROIE,non,60,0.2074,0.4283,0.71,2.65
+XFUND-fr,non,50,0.2887,0.4298,0.773,5.45
+SROIE,oui,60,0.189,0.4031,0.738,3.01
+XFUND-fr,oui,50,0.2796,0.4192,0.772,5.98

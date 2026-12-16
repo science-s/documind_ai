@@ -750,3 +750,135 @@ Rapport du jour (exécuté à la main) : 1 document reçu, 1 en attente, 5 au to
   (PowerShell 5) qui le lit mal → `Get-Content -Encoding UTF8 ...`.
 - « Import from File » dans un workflow existant AJOUTE les blocs (renommés avec « 1 ») au lieu de
   les remplacer : il faut supprimer l'ancienne chaîne, sinon le rapport partirait deux fois.
+
+---
+
+## Étape 11 — Évaluation sur des documents réels, améliorations et design de l'interface
+
+**Objectif** : jusqu'ici, tous les chiffres venaient de NOS documents synthétiques. Cette étape
+mesure le système sur de **vrais documents, jamais vus**, pour savoir s'il généralise.
+Règle suivie du début à la fin : aucun document de test ne sert à entraîner ou à régler quoi
+que ce soit. Les améliorations sont décidées sur des documents d'entraînement ou de validation
+distincts, puis mesurées UNE fois sur le test.
+
+**Données** (`data/public/download.py`, sources figées et échantillons tirés avec une graine fixe ;
+rien n'est publié sur GitHub, le script recrée tout à l'identique) :
+
+| Jeu | Rôle | Contenu |
+|---|---|---|
+| SROIE (ICDAR 2019) | test | 60 vrais tickets de caisse (Malaisie, anglais) : texte exact + commerce, date, total |
+| XFUND-fr (validation) | test | 50 vrais formulaires remplis, en français, avec le texte exact |
+| RVL-CDIP (test, 25 par classe) | test | 400 documents administratifs scannés, 16 classes |
+| SROIE (autres tickets) | entraînement / validation | 150 tickets pour le classifieur, 60 pour mettre au point les règles |
+| XFUND-fr (entraînement) | entraînement | 149 formulaires |
+| RVL-CDIP (entraînement) | entraînement | 800 documents (50 par classe) |
+
+Correspondance des classes RVL-CDIP : invoice → facture ; form et questionnaire → formulaire ;
+les 13 autres → autre. RVL-CDIP ne contient pas d'attestation.
+Nouveaux scripts : `experiments/real_data.py` (chargement ; la vérité terrain est convertie par un
+code indépendant de celui qu'on évalue), `experiments/eval_real.py` (4 expériences),
+`experiments/prepare_real_training.py` (vérifie qu'aucun document d'entraînement n'est un document
+de test, puis prépare les textes), `experiments/real_template.py` (fiches à remplir pour des
+documents personnels).
+
+### 11.2 OCR sur de vrais scans (`eval_real ocr`)
+
+| Jeu | Prétraitement | CER | Mots retrouvés |
+|---|---|---|---|
+| SROIE | non / oui | 20,7 % / **18,9 %** | 71 % / **74 %** |
+| XFUND-fr | non / oui | 28,9 % / **28,0 %** | 77 % / 77 % |
+
+Rappel synthétique : CER 3,76 %. Sur de vrais scans (tickets délavés, froissés, formulaires à
+cases), l'OCR fait 5 fois plus d'erreurs, et le prétraitement n'apporte presque plus rien.
+Deux précautions de mesure : le CER est calculé sans tenir compte des majuscules (les annotateurs
+de SROIE ont tout écrit en MAJUSCULES) ; « mots retrouvés » ne dépend pas de l'ordre de lecture,
+que le CER pénalise sur les formulaires en colonnes.
+
+### 11.3 Classification : diagnostic, puis réentraînement
+
+**Première mesure** (TF-IDF entraîné sur le synthétique seul) : 4 % des vrais formulaires
+reconnus, et presque tout RVL-CDIP classé « autre ». Son accuracy de 80 % sur RVL est trompeuse :
+14 classes sur 16 sont « autre » ; le F1 macro (0,39) montre la réalité. C'est du surapprentissage :
+le modèle a appris le vocabulaire de nos gabarits, pas ce qu'est un formulaire.
+
+**Remède** : ajouter de vrais documents à l'entraînement (1 099 textes : SROIE, XFUND-fr, RVL-CDIP,
+parties d'entraînement), en plus du synthétique ; même modèle, mêmes réglages.
+
+| Jeu de test | Mots-clés | TF-IDF synthétique seul | **TF-IDF + réel** |
+|---|---|---|---|
+| SROIE (accuracy) | 98,3 % | 90,0 % | **98,3 %** |
+| XFUND-fr (accuracy) | 76,0 % | 4,0 % | **98,0 %** |
+| RVL-CDIP (F1 macro) | 0,31 | 0,39 | **0,58** |
+| **Tous, 510 documents (F1 macro)** | 0,58 | 0,55 | **0,86** |
+| Synthétique (test, étape 4) | 91,7 % | 100 % | **100 %** (aucune perte) |
+
+Limites honnêtes : les formulaires XFUND d'entraînement et de test viennent de la même source ;
+RVL-CDIP reste difficile (scans des années 1990 à basse résolution, environ 8 % d'étiquettes
+erronées estimées dans la littérature) : beaucoup de factures et de formulaires y restent classés
+« autre ». L'ancien modèle est gardé (`tfidf_classifier_synthetique.joblib`) pour la comparaison.
+
+### 11.4 Extraction sur de vrais tickets (`eval_real extraction`)
+
+**Amélioration des règles**, décidée en regardant UNIQUEMENT les 60 tickets de validation
+(`sroie_dev`) : mois anglais abrégés (« 21 Mar 2018 ») ; libellés anglais du total (« Nett Total »,
+« Total Incl. GST »…), en écartant sous-total, taxe seule, quantités ; nom de l'émetteur repéré par
+sa forme juridique (« SDN BHD », « SARL »), sans le numéro d'immatriculation et jamais la ligne
+du client. Règles seules, F1 : validation 0,44 → 0,65 ; **test 0,44 → 0,63** (mesuré une seule
+fois, à la fin). Le test progresse comme la validation : pas de surapprentissage. Résultats sur
+le synthétique : identiques au chiffre près.
+
+**Mesure finale sur les 60 tickets de test** :
+
+| Extracteur | F1 (texte de l'OCR) | Exact Match approché | Inventions | F1 (texte exact) |
+|---|---|---|---|---|
+| Règles | **0,659** | **46,7 %** | 0 | **0,836** |
+| LLM (Qwen2.5 3B) | 0,636 | 31,7 % | 0 | 0,772 |
+| Hybride | 0,642 | 38,3 % | 0 | 0,782 |
+
+- **Zéro invention** pour les trois extracteurs : quand le système ne sait pas, il laisse vide.
+- **Diagnostic « texte exact »** : en donnant aux extracteurs le texte recopié par les annotateurs
+  au lieu de l'OCR, le F1 des règles passe de 0,66 à 0,84 (dates 0,81 → 0,975, commerce 0,52 → 0,85).
+  **L'extraction fonctionne ; le maillon faible sur de vrais scans est l'OCR.**
+- Sur ces tickets anglais, le LLM ne dépasse pas les règles (il garde parfois le nom du
+  propriétaire ou le numéro d'immatriculation, et laisse souvent le total vide) ; il excelle sur
+  les dates (0,99 sur texte exact). La stratégie de l'hybride n'a PAS été modifiée après avoir vu
+  ces résultats de test : ce sera décidé sur des documents français (voir « Suite prévue »).
+
+### 11.5 Calibration du seuil de revue (`eval_real calibration`)
+
+Toute la chaîne (classification, extraction hybride, contrôles, confiance globale) sur les 60
+tickets, coupés en deux moitiés. Règle fixée AVANT de regarder : le plus petit seuil qui envoie en
+vérification au moins 90 % des documents faux (un document est « juste » si sa catégorie et tous
+ses champs sont exacts, ou presque exacts pour un texte).
+- Partie calibration (30 tickets, 19 faux) : seuil choisi **0,75**.
+- Partie test (30 tickets, 18 faux) : avec 0,75, 94 % des documents faux partent en vérification
+  (93 % de revue au total) ; avec 0,70, 94 % aussi (87 % de revue).
+
+Sur ces tickets difficiles, 60 % des documents ont au moins une erreur : le système envoie donc
+presque tout en vérification. Il sait qu'il n'est pas sûr de lui, et le dit. Avec 30 documents
+par moitié, 0,70 et 0,75 ne diffèrent que de 2 documents : le seuil de `config.py` reste à 0,7
+jusqu'à la calibration avec des documents français (voir « Suite prévue »).
+
+### 11.6 Design de l'interface
+
+Style sobre de logiciel professionnel (`frontend/app/theme.py` et `.streamlit/config.toml`) :
+une seule couleur d'accent (bleu pétrole), fonds neutres, bordures fines, police IBM Plex Sans,
+icônes Material de Streamlit au lieu des emoji. La couleur ne sert qu'à porter une information
+(confiance verte / orange / rouge, statut, catégorie, palette vérifiée pour les daltonismes) et
+n'est jamais seule : chaque pastille a son libellé, chaque barre sa valeur.
+- **Frise « parcours de l'IA »** (page Vérification, et pendant l'analyse) : Lecture →
+  Classification → Extraction → Contrôles → Décision, chaque étape avec son résultat ; on voit
+  POURQUOI un document est « à vérifier ».
+- Page de connexion qui présente la plateforme ; tableau de bord avec un bandeau de chiffres
+  clés et des graphiques Altair ; limite de dépôt affichée à 10 Mo (comme l'API).
+- Sécurité : tout texte venant de l'utilisateur (nom de fichier, valeur extraite) est échappé
+  avant d'être inséré dans la page.
+
+**Tests** : `tests/test_etape11.py` (12 tests : conversion des vérités terrain, ordre de lecture,
+parties SROIE disjointes et test inchangé, seuil paramétrable, nouvelles règles) et 3 tests
+ajoutés à `test_etape9.py` (couleurs de confiance, frise, échappement HTML) → **146 tests réussis**.
+
+**Suite prévue** : 5 à 10 documents réels marocains et français anonymisés (facture d'opérateur,
+ticket de supermarché, attestation de scolarité), rangés dans `data/real/<catégorie>/<sous-type>/`
+et annotés avec `python -m experiments.real_template` ; puis relancer `eval_real extraction` et
+`eval_real calibration`, et fixer alors le seuil définitif dans `config.py`.

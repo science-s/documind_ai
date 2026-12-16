@@ -19,6 +19,8 @@ MONTHS = {
     # anglais : pour le jeu public SROIE (reçus en anglais)
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
     "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    # abréviations anglaises (étape 11 : « 21 Mar 2018 » sur les tickets réels)
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9,
 }
 
 # (expression régulière, code ISO de la devise)

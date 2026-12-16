@@ -55,11 +55,15 @@ def _components():
     return reader, classifier, get_extractor(settings.extractor)
 
 
-def decide_review(result: ExtractionResult, category: str, overall: float) -> bool:
-    """Faut-il qu'un humain vérifie ce document ?"""
+def decide_review(result: ExtractionResult, category: str, overall: float, threshold: float | None = None) -> bool:
+    """Faut-il qu'un humain vérifie ce document ?
+
+    `threshold` ne sert qu'à l'étape 11, pour essayer plusieurs seuils ; sinon, celui de la configuration.
+    """
+    threshold = settings.review_threshold if threshold is None else threshold
     if category == "autre":                      # non reconnu : un humain confirme
         return True
-    if overall < settings.review_threshold:      # confiance globale trop faible
+    if overall < threshold:                      # confiance globale trop faible
         return True
     if has_blocking_flags(result):               # champ obligatoire manquant, montants incohérents...
         return True

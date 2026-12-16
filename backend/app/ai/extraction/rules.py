@@ -14,6 +14,7 @@ from app.ai.extraction.normalize import (DATE_ISO, DATE_NUMERIC, DATE_TEXT, dete
 from app.schemas.fields import get_specs
 
 LABELED, NEXT_LINE, FALLBACK = 0.9, 0.75, 0.5   # confiance selon la façon dont la valeur a été trouvée
+COMPANY = 0.6                                     # nom repéré grâce à sa forme juridique (« SARL », « SDN BHD »)
 
 AMOUNT_TOKEN = re.compile(r"(?<![\d%])(\d{1,3}(?:[ . ']\d{3})+(?:[.,]\d{1,2})?|\d+[.,]\d{1,2}|\d+)(?![\d%])(?!\s*%)")
 
@@ -119,6 +120,33 @@ def _labeled_amount(lines, labels, exclude=None) -> tuple[float | None, float]:
     return None, 0.0
 
 
+# Total à payer : libellés sans ambiguïté, du plus sûr au moins sûr. Les libellés anglais ont été
+# ajoutés à l'étape 11 en étudiant des tickets réels de VALIDATION (sroie_dev), jamais ceux du test.
+TOTAL_LABELS = (r"(total\s*t\.?t\.?c|net\s*a\s*payer|montant\s*t\.?t\.?c|total\s*a\s*payer"
+                r"|nett?\s*total|grand\s*total|total[^:\d]{0,20}?\bincl|incl(usive)?\.?\s*(of\s*)?gst"
+                r"|total\s*after\s*rounding|rounded\s*total|total\s*(amt\s*|amount\s*)?(due|payable)|amount\s*due)")
+# Lignes « total » qui ne sont PAS le total à payer : hors taxe, sous-total, quantités, taxe seule...
+TOTAL_EXCLUDE = (r"\bh\.?t\b|sous|tva|qty|quantite|rounding|arrondi|\bsub\b|sub\s*total|excl|"
+                 r"^(?!.*incl).*\bgst\b|discount|remise|\bitems?\b|summary")
+
+# Formes juridiques d'entreprise : la ligne qui en contient une est en général le nom de l'émetteur
+COMPANY_FORM = (r"\b(sdn\.?\s*bhd|bhd|s/b|sarl|s\.a\.r\.l|s\.a\.?|ste|societe|ltd|limited|inc|llc|gmbh"
+                r"|enterprise|trading|co\.)(?=\W|$)")
+
+
+def _company_line(lines: list[str]) -> str | None:
+    """Ligne d'en-tête qui porte une forme juridique (« SDN BHD », « SARL »), sans le numéro
+    d'immatriculation entre parenthèses qui la suit souvent (« (728515-M) »)."""
+    for line in lines[:10]:
+        folded = _fold(line)
+        if re.match(r"(client|destinataire|factur|bill|ship|livr|sold\s*to)", folded):
+            continue                              # c'est l'entreprise CLIENTE, pas l'émetteur
+        if re.search(COMPANY_FORM, folded):
+            cleaned = re.sub(r"\s*\([^)]*\d[^)]*\)\s*$", "", line).strip(" .,:;")
+            return normalize_text(cleaned)
+    return None
+
+
 def _fv(value, conf) -> FieldValue:
     return FieldValue(value, conf if value is not None else 0.0, "rules" if value is not None else "none")
 
@@ -141,17 +169,20 @@ def _facture(lines, text, subtype) -> dict[str, FieldValue]:
         date, c = dates[0], FALLBACK
     out["date"] = _fv(date, c)
 
-    ttc, c = _labeled_amount(lines, r"(total\s*t\.?t\.?c|net\s*a\s*payer|montant\s*t\.?t\.?c|total\s*a\s*payer)")
+    ttc, c = _labeled_amount(lines, TOTAL_LABELS)
     if ttc is None:
-        ttc, c = _labeled_amount(lines, r"\b(total|montant|amount)\b", exclude=r"\bh\.?t\b|sous|tva|qty|quantite|rounding|arrondi")
+        ttc, c = _labeled_amount(lines, r"\b(total|montant|amount)\b", exclude=TOTAL_EXCLUDE)
         c = min(c, NEXT_LINE)
     out["total_ttc"] = _fv(ttc, c)
 
     currency = detect_currency(text)
     out["devise"] = _fv(currency, LABELED if currency else 0)
 
+    company = _company_line(lines)
     if subtype == "recu":
-        out["marchand"] = _fv(_header_name(lines), FALLBACK)
+        # Forme juridique trouvée : un peu plus sûr que la première ligne, mais toujours sous 0,75,
+        # donc l'hybride demande quand même l'avis du LLM (nom propre = stratégie « llm »).
+        out["marchand"] = _fv(company, COMPANY) if company else _fv(_header_name(lines), FALLBACK)
         return out
 
     num, c = _after_label(lines, r"(facture|invoice)\s*(n[°o]\.?|num(e|é)ro|no\.?|#)|n[°o]\s*(de\s*)?facture|ref(erence)?\s*facture")
@@ -161,6 +192,8 @@ def _facture(lines, text, subtype) -> dict[str, FieldValue]:
     out["numero_facture"] = _fv(num, c)
 
     supplier, c = _after_label(lines, r"^(fournisseur|emetteur|vendeur|societe)\s*:")
+    if not supplier and company:
+        supplier, c = company, COMPANY
     if not supplier:
         supplier, c = _header_name(lines), FALLBACK
     out["fournisseur"] = _fv(normalize_text(_cut_at_next_label(supplier)) if supplier else None, c)

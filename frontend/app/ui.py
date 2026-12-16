@@ -2,11 +2,11 @@
 from datetime import datetime
 
 STATUS_LABELS = {
-    "en_cours": "⏳ En cours",
-    "a_verifier": "🟠 À vérifier",
-    "traite": "🟢 Traité",
-    "valide": "✅ Validé",
-    "erreur": "🔴 Erreur",
+    "en_cours": "En cours",
+    "a_verifier": "À vérifier",
+    "traite": "Traité",
+    "valide": "Validé",
+    "erreur": "Erreur",
 }
 CATEGORY_LABELS = {"facture": "Facture / reçu", "attestation": "Attestation", "formulaire": "Formulaire",
                    "autre": "Autre (non reconnu)"}
@@ -39,12 +39,17 @@ FLAG_LABELS = {
 
 
 def confidence_badge(confidence: float, flags: list[str]) -> str:
-    """🟢 sûr (≥ 0,85, sans alerte) · 🟠 à regarder (0,6 à 0,85, ou alerte légère) · 🔴 à vérifier."""
+    """Niveau d'un champ : « ok » sûr (≥ 0,85, sans alerte) · « warn » à regarder (0,6 à 0,85,
+    ou alerte légère) · « bad » à vérifier (confiance faible ou alerte grave)."""
     if any(f in SERIOUS_FLAGS for f in flags) or confidence < 0.6:
-        return "🔴"
+        return "bad"
     if confidence < 0.85 or flags:
-        return "🟠"
-    return "🟢"
+        return "warn"
+    return "ok"
+
+
+# Point de couleur devant le nom d'un champ (syntaxe Markdown de Streamlit pour colorer un texte)
+LEVEL_MARKDOWN = {"ok": ":green[●]", "warn": ":orange[●]", "bad": ":red[●]", "valide": ":green[✓]"}
 
 
 def value_to_text(value) -> str:
@@ -96,3 +101,61 @@ def dashboard_kpis(stats: dict) -> dict:
 
 def percent(value: float | None) -> str:
     return "—" if value is None else f"{value * 100:.1f} %".replace(".", ",")
+
+
+# ----------------------------------------------------------------------------- design (étape 11)
+def confidence_level(value: float | None) -> str:
+    """Couleur d'une confiance : vert (≥ 0,85), orange (0,6 à 0,85), rouge (< 0,6)."""
+    if value is None:
+        return "neutral"
+    return "ok" if value >= 0.85 else "warn" if value >= 0.6 else "bad"
+
+
+def pipeline_steps(doc: dict) -> list[dict]:
+    """Les 5 étapes du « parcours de l'IA » pour un document, avec ce que chacune a produit.
+
+    C'est la chaîne réelle du serveur (services/pipeline.py) : lecture -> classification ->
+    extraction -> contrôles -> décision. On la montre pour que l'utilisateur comprenne POURQUOI
+    un document est « à vérifier ».
+    """
+    native = doc.get("text_source") == "native"
+    ocr = doc.get("ocr_confidence")
+    lecture = {"icon": "👁️", "title": "Lecture",
+               "detail": "Texte natif du PDF" if native else f"OCR Tesseract · confiance {confidence_text(ocr)}",
+               "state": "ok" if native else confidence_level(ocr)}
+
+    cat, cconf = doc.get("category"), doc.get("classification_confidence")
+    classif = {"icon": "🧭", "title": "Classification",
+               "detail": f"{category_label(cat)} · confiance {confidence_text(cconf)}",
+               "state": "warn" if cat == "autre" else confidence_level(cconf)}
+
+    fields = doc.get("fields", [])
+    found = [f for f in fields if f.get("value") not in (None, "")]
+    by_source = {s: sum(f.get("source") == s for f in found) for s in ("rules", "llm", "calcul", "humain")}
+    parts = [f"{n} {SOURCE_LABELS[s].lower()}" for s, n in by_source.items() if n]
+    extraction = {"icon": "🔎", "title": "Extraction",
+                  "detail": (f"{len(found)}/{len(fields)} champs" + (f" · {', '.join(parts)}" if parts else ""))
+                  if fields else "Aucun champ à extraire",
+                  "state": "neutral" if not fields else "ok" if len(found) == len(fields) else "warn"}
+
+    flags = [x for f in fields for x in f.get("flags", [])]
+    serious = [x for x in flags if x in SERIOUS_FLAGS]
+    controles = {"icon": "🛡️", "title": "Contrôles",
+                 "detail": "Aucune alerte" if not flags else
+                 f"{len(flags)} alerte(s)" + (f" dont {len(serious)} grave(s)" if serious else ""),
+                 "state": "bad" if serious else "warn" if flags else "ok"}
+
+    status = doc.get("status")
+    decision = {"icon": "⚖️", "title": "Décision",
+                "detail": f"{status_label(status)} · confiance globale {confidence_text(doc.get('overall_confidence'))}",
+                "state": {"valide": "ok", "traite": "ok", "a_verifier": "warn", "erreur": "bad"}.get(status, "neutral")}
+    return [lecture, classif, extraction, controles, decision]
+
+
+WAITING_STEPS = [
+    {"icon": "👁️", "title": "Lecture", "detail": "Texte natif ou OCR", "state": "neutral"},
+    {"icon": "🧭", "title": "Classification", "detail": "Facture, attestation, formulaire…", "state": "neutral"},
+    {"icon": "🔎", "title": "Extraction", "detail": "Règles + LLM local", "state": "neutral"},
+    {"icon": "🛡️", "title": "Contrôles", "detail": "Cohérence des montants, dates…", "state": "neutral"},
+    {"icon": "⚖️", "title": "Décision", "detail": "Traité ou à vérifier", "state": "neutral"},
+]

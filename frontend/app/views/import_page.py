@@ -10,6 +10,7 @@ import time
 import streamlit as st
 
 import state
+import theme
 import ui
 from api_client import ApiError
 
@@ -46,36 +47,42 @@ def _send(client, files) -> tuple[list[str], list[dict]]:
             doc = client.upload(f.name, f.getvalue(), f.type or "application/octet-stream")
             to_follow.append(doc["id"])
         except ApiError as exc:
-            row = {"fichier": f.name, "statut": "⚠️ Refusé", "détail": exc.message, "id": None}
+            row = {"fichier": f.name, "statut": "Refusé", "détail": exc.message, "id": None}
             if exc.status == 409 and isinstance(exc.payload, dict):          # doublon : on peut l'ouvrir
-                row.update(statut="♻️ Déjà importé", id=exc.payload.get("document_id"))
+                row.update(statut="Déjà importé", id=exc.payload.get("document_id"))
             report.append(row)
     return to_follow, report
 
 
 def render() -> None:
-    st.title("Importer des documents")
-    st.caption("Factures, reçus, attestations, formulaires — PDF, PNG ou JPEG, 10 Mo maximum par fichier.")
+    theme.page_header("Importer des documents",
+                      "Factures, reçus, attestations et formulaires — PDF, PNG ou JPEG, 10 Mo maximum par fichier.")
 
     files = st.file_uploader("Déposez un ou plusieurs fichiers", type=["pdf", "png", "jpg", "jpeg"],
                              accept_multiple_files=True)
-    if st.button("Analyser", type="primary", disabled=not files):
+    if st.button("Analyser", type="primary", icon=":material/play_arrow:", disabled=not files):
         client = state.client()
         try:
             ids, report = _send(client, files)
             if ids:
+                frise = st.empty()           # la frise s'anime pendant que le serveur travaille
                 bar = st.progress(0.0, text="Analyse en cours…")
-                with st.status(f"Analyse de {len(ids)} document(s) : lecture, classification, extraction…",
-                               expanded=False) as box:
-                    done = wait_until_done(client, ids, on_progress=lambda n, t: bar.progress(
-                        n / t, text=f"{n} / {t} document(s) analysé(s)"))
-                    box.update(label="Analyse terminée", state="complete")
+                tick = {"i": 0}
+
+                def progress(n, t):
+                    frise.markdown(theme.steps(ui.WAITING_STEPS, live_index=tick["i"] % 5), unsafe_allow_html=True)
+                    tick["i"] += 1
+                    bar.progress(n / t, text=f"{n} / {t} document(s) analysé(s)")
+
+                progress(0, len(ids))
+                done = wait_until_done(client, ids, on_progress=progress)
+                frise.empty()
+                bar.empty()
                 for doc in done.values():
                     report.append({"fichier": doc["filename"], "statut": ui.status_label(doc["status"]),
-                                   "détail": f"{ui.category_label(doc['category'])} — confiance "
-                                             f"{ui.confidence_text(doc['overall_confidence'])}"
-                                             + (f" — {doc['error_message']}" if doc.get("error_message") else ""),
-                                   "id": doc["id"]})
+                                   "status": doc["status"], "category": doc["category"],
+                                   "confiance": doc["overall_confidence"],
+                                   "détail": doc.get("error_message") or "", "id": doc["id"]})
             st.session_state["last_import"] = report
         except ApiError as exc:
             st.error(exc.message)
@@ -84,10 +91,16 @@ def render() -> None:
     if report:
         st.subheader("Résultat du dernier import")
         for i, row in enumerate(report):
-            c1, c2, c3, c4 = st.columns([3, 2, 5, 2])
-            c1.write(row["fichier"])
-            c2.write(row["statut"])
-            c3.caption(row["détail"])
-            if row["id"] and c4.button("Ouvrir", key=f"open_{i}_{row['id']}"):
+            c1, c2 = st.columns([6, 1], vertical_alignment="center")
+            if "status" in row:              # document analysé
+                right = (f'<div class="dm-row">{theme.category_badge(row["category"])} {theme.status_badge(row["status"])}'
+                         f'<div style="width:170px;margin-left:.6rem">{theme.confidence_bar(row["confiance"])}</div></div>')
+            else:                            # refusé ou doublon
+                right = f'<div class="dm-row">{theme.badge(row["statut"], theme.LEVEL_COLORS["neutral"])}</div>'
+            detail = f'<div class="dm-muted" style="margin-top:.3rem">{theme.escape(row["détail"])}</div>' if row.get("détail") else ""
+            c1.markdown(f'<div class="dm-card"><div class="dm-row" style="justify-content:space-between">'
+                        f'<div class="dm-file">{theme.escape(row["fichier"])}</div>{right}</div>{detail}</div>',
+                        unsafe_allow_html=True)
+            if row["id"] and c2.button("Ouvrir", key=f"open_{i}_{row['id']}", width="stretch"):
                 state.open_document(row["id"])
-        st.info("Les documents « À vérifier » attendent votre relecture dans l'écran **Vérification**.")
+        st.caption("Les documents « À vérifier » attendent votre relecture dans l'écran Vérification.")

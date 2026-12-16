@@ -9,6 +9,7 @@ from collections import Counter
 import streamlit as st
 
 import state
+import theme
 import ui
 from api_client import ApiError
 
@@ -16,19 +17,19 @@ ALL = "Tous"
 
 
 def render() -> None:
-    st.title("Historique")
+    theme.page_header("Historique", "Tous vos documents : filtrez, ouvrez, relancez ou supprimez.")
     if msg := st.session_state.pop("flash", None):
         st.success(msg)
     client = state.client()
 
-    c1, c2, c3, c4 = st.columns([2, 2, 3, 1])
+    c1, c2, c3, c4 = st.columns([2, 2, 3, 1.3])
     status = c1.selectbox("Statut", [ALL] + list(ui.STATUS_LABELS),
                           format_func=lambda s: s if s == ALL else ui.status_label(s))
     category = c2.selectbox("Catégorie", [ALL] + list(ui.CATEGORY_LABELS),
                             format_func=lambda c: c if c == ALL else ui.category_label(c))
     search = c3.text_input("Rechercher un fichier", placeholder="ex. facture")
     c4.write("")
-    if c4.button("🔄 Actualiser", width="stretch"):
+    if c4.button("Actualiser", icon=":material/refresh:", width="stretch"):
         st.rerun()
 
     try:
@@ -39,7 +40,12 @@ def render() -> None:
         return
 
     counts = Counter(d["status"] for d in docs)
-    st.caption(" · ".join(f"{ui.status_label(s)} : {n}" for s, n in counts.items()) or "Aucun document.")
+    if counts:
+        theme.html('<div class="dm-row" style="margin:.2rem 0 .8rem">'
+                   + " ".join(theme.badge(f"{ui.status_label(s)} : {n}", theme.STATUS_COLORS.get(s, "#8A94A0"))
+                              for s, n in counts.items()) + "</div>")
+    else:
+        st.caption("Aucun document.")
     rows = ui.history_rows(docs, search)
     if not rows:
         st.info("Aucun document ne correspond à ces critères.")
@@ -58,16 +64,16 @@ def render() -> None:
     row = rows[selected[0]]
     st.markdown(f"**{row['Fichier']}** — {row['Statut']}")
     a1, a2, a3 = st.columns(3)
-    if a1.button("✅ Ouvrir dans Vérification", type="primary", width="stretch"):
+    if a1.button("Ouvrir dans Vérification", type="primary", width="stretch"):
         state.open_document(row["id"])
-    if a2.button("🔄 Relancer l'analyse", width="stretch"):
+    if a2.button("Relancer l'analyse", icon=":material/autorenew:", width="stretch"):
         try:
             client.reprocess(row["id"])
             st.session_state["flash"] = "Analyse relancée : actualisez dans quelques secondes."
             st.rerun()
         except ApiError as exc:
             st.error(exc.message)
-    with a3.popover("🗑️ Supprimer", width="stretch"):
+    with a3.popover("Supprimer", icon=":material/delete:", width="stretch"):
         st.write("Supprimer définitivement ce document et son fichier ?")
         if st.button("Oui, supprimer", type="primary"):
             try:

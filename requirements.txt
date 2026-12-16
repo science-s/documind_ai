@@ -37,3 +37,6 @@ pyjwt>=2.8               # créer et vérifier les jetons de connexion (JWT)
 
 # Étape 9 : interface Streamlit
 streamlit>=1.46       # l'interface web, écrite en Python
+
+# Étape 11 : évaluation sur documents réels : aucune nouvelle bibliothèque
+# (pandas et pyarrow, qui lisent le jeu RVL-CDIP, sont déjà installés avec Streamlit)
