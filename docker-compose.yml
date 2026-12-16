@@ -1,0 +1,125 @@
+# DocuMind AI — tout le projet en une commande (étape 12)
+#
+#   docker compose up -d --build        démarre tout (1re fois : construction + modèle LLM, 5 à 15 min ;
+#                                       ensuite environ 1 min, le temps de charger le modèle en mémoire)
+#   docker compose ps                   état des services (« healthy » = prêt)
+#   docker compose logs -f api          journal de l'API
+#   docker compose down                 arrête tout (les données sont gardées dans les volumes)
+#
+# Interface : http://localhost:8501    API : http://localhost:8000/docs    n8n : http://localhost:5678
+#
+# Les secrets (SECRET_KEY, N8N_API_KEY...) sont lus dans .env, jamais écrits ici.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: documind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-documind}
+      POSTGRES_DB: documind
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Pas de port publié : seule l'API parle à la base, par le réseau interne de Docker
+    # (et pas de conflit avec un PostgreSQL déjà installé sur le port 5432 de l'ordinateur).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documind -d documind"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"          # garde le modèle en mémoire (sinon déchargé après 5 min sans appel)
+    volumes:
+      - ollama:/root/.ollama           # le modèle téléchargé est gardé entre deux démarrages
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  # Télécharge le modèle une seule fois (1,9 Go), puis le CHARGE en mémoire avec une petite question,
+  # et s'arrête. Sans ce préchauffage, le premier document attendrait le chargement (plus long que le
+  # délai d'attente de l'API) et serait analysé avec les règles seules.
+  ollama-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull \"$$MODEL\" && ollama run \"$$MODEL\" 'Réponds seulement OK.' && echo 'Modèle prêt.'"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    image: documind-ai
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false                # sans .env, le projet démarre quand même (valeurs par défaut)
+    environment:
+      # Ces valeurs REMPLACENT celles de .env, qui visent l'installation sans Docker (localhost)
+      DATABASE_URL: postgresql+psycopg://documind:${POSTGRES_PASSWORD:-documind}@db:5432/documind
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      STORAGE_DIR: /data/storage
+      TESSERACT_CMD: tesseract
+      FRONTEND_URL: http://localhost:8501
+    volumes:
+      - storage:/data/storage          # les fichiers importés survivent à un redémarrage
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama-init:                     # l'API attend que le modèle soit téléchargé ET chargé
+        condition: service_completed_successfully
+    healthcheck:                       # notre route /api/health de l'étape 8
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 10
+
+  ui:
+    image: documind-ai                 # la même image que l'API, autre commande
+    pull_policy: never                 # image construite ici par le service « api » : rien à télécharger
+    restart: unless-stopped
+    command: ["streamlit", "run", "frontend/app/streamlit_app.py",
+              "--server.address", "0.0.0.0", "--server.port", "8501", "--server.headless", "true"]
+    environment:
+      API_URL: http://api:8000         # l'API, par son nom de service sur le réseau interne
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.49.9
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: Africa/Casablanca
+      TZ: Africa/Casablanca
+      N8N_RESTRICT_FILE_ACCESS_TO: /depot
+      NODES_EXCLUDE: "[]"              # réactive « Execute Command » (voir n8n/README.md)
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/depot:/depot
+    ports:
+      - "5678:5678"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # les workflows appellent l'API par host.docker.internal:8000
+
+volumes:
+  pgdata:
+  storage:
+  ollama:
+  n8n_data:
+    name: n8n_data                     # le volume de l'étape 10 : comptes, identifiants et workflows conservés

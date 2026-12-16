@@ -25,12 +25,12 @@ Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPE
 
 ## Avancement
 
-Étapes 0 à 11 terminées : environnement, définition des champs, générateur de données
+Étapes 0 à 12 terminées : environnement, définition des champs, générateur de données
 synthétiques, OCR avec prétraitement, classification (TF-IDF), extraction hybride (règles + LLM local),
 base PostgreSQL et chaîne complète, API FastAPI (connexion, import, validation, statistiques, export), interface Streamlit,
 automatisation n8n (dossier de dépôt surveillé, alertes, rapport quotidien), évaluation sur 510 documents
 réels (SROIE, XFUND-fr, RVL-CDIP) avec réentraînement du classifieur, et design de l'interface.
-À venir : Docker.
+Étape 12 : Docker (tout le projet en une commande).
 Le détail de chaque étape et de ses résultats est dans `docs/ETAPES.md`.
 
 ## Installation (Windows)
@@ -121,3 +121,24 @@ python -m experiments.eval_real calibration              # seuil de revue
 Pour réentraîner le classifieur avec les documents réels d'entraînement :
 `python -m experiments.prepare_real_training`, puis `python -m experiments.train_classifier`.
 Résultats dans `experiments/results/exp4_*.csv` ; analyse dans `docs/ETAPES.md`.
+
+## Lancer tout le projet avec Docker (étape 12)
+
+Prérequis : Docker Desktop lancé. Aucune autre installation (ni Python, ni Tesseract, ni PostgreSQL).
+
+```powershell
+copy .env.example .env          # puis y mettre SECRET_KEY, N8N_API_KEY, N8N_OWNER_EMAIL
+docker compose up -d --build    # 1re fois : 5 à 15 min (construction + modèle LLM de 1,9 Go)
+docker compose ps               # attendre que « api » soit « healthy »
+```
+
+| Service | Adresse | Rôle |
+|---|---|---|
+| ui | http://localhost:8501 | interface Streamlit |
+| api | http://localhost:8000/docs | API FastAPI (OCR Tesseract inclus) |
+| n8n | http://localhost:5678 | automatisation (dossier `n8n/depot/`) |
+| db | réseau interne | PostgreSQL 17 |
+| ollama | réseau interne | LLM local (qwen2.5:3b, téléchargé automatiquement) |
+
+Arrêter : `docker compose down` (les données restent dans les volumes Docker).
+La base Docker est distincte de l'installation sans Docker : créez-y un compte depuis l'interface.

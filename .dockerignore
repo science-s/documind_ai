@@ -1,0 +1,16 @@
+# Ce qui n'entre JAMAIS dans l'image Docker : secrets, environnement local, données, caches.
+.env
+.git
+.gitignore
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+documind.db
+backend/storage
+data
+experiments
+tests
+n8n
+docs
+scripts

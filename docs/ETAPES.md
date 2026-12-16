@@ -882,3 +882,50 @@ ajoutés à `test_etape9.py` (couleurs de confiance, frise, échappement HTML) �
 ticket de supermarché, attestation de scolarité), rangés dans `data/real/<catégorie>/<sous-type>/`
 et annotés avec `python -m experiments.real_template` ; puis relancer `eval_real extraction` et
 `eval_real calibration`, et fixer alors le seuil définitif dans `config.py`.
+
+---
+
+## Étape 12 — Docker : tout le projet en une commande
+
+**Objectif** : lancer DocuMind sur n'importe quel ordinateur avec Docker Desktop, sans installer
+Python, Tesseract, PostgreSQL ni Ollama.
+
+```powershell
+docker compose up -d --build     # 1re fois : 5 à 15 min (image + modèle LLM de 1,9 Go)
+docker compose ps                # « healthy » = prêt
+docker compose down              # arrêter (les données restent dans les volumes)
+```
+
+**`Dockerfile`** : une seule image (Python 3.12, Tesseract français et anglais, bibliothèques, code)
+pour l'API et l'interface ; bibliothèques installées avant de copier le code (cache Docker) ;
+l'application tourne sans droits administrateur (`USER documind`). **`.dockerignore`** : `.env`,
+`.venv`, données, stockage et tests n'entrent jamais dans l'image.
+
+**`docker-compose.yml`** — six services :
+
+| Service | Rôle | Point clé |
+|---|---|---|
+| `db` | PostgreSQL 17 | aucun port publié : seule l'API lui parle |
+| `ollama` | serveur LLM | `OLLAMA_KEEP_ALIVE=-1` : le modèle reste en mémoire |
+| `ollama-init` | télécharge le modèle, le charge, s'arrête | une seule fois |
+| `api` | image DocuMind | attend la base (healthy) ET le modèle (`service_completed_successfully`) ; surveillé par `/api/health` |
+| `ui` | même image, commande Streamlit | `API_URL=http://api:8000` (nom du service) |
+| `n8n` | n8n 2.49.9 | réutilise le volume `n8n_data` de l'étape 10 |
+
+Les secrets restent dans `.env` (`env_file`) ; les valeurs propres à Docker (`DATABASE_URL`,
+`OLLAMA_URL`...) sont dans `environment` et remplacent celles de `.env`.
+
+**Essai réel** : image construite en 7 minutes, 6 conteneurs démarrés, état « Opérationnel »
+(postgresql, Tesseract 5.5.0 du conteneur). Une facture déposée dans `n8n\depot\entrants\` a suivi
+tout le parcours n8n → API → PostgreSQL → rangement → journal.
+
+**Problèmes rencontrés**
+
+| Problème | Cause | Correction |
+|---|---|---|
+| `ui Error pull access denied for documind-ai` | Docker cherchait en ligne l'image locale du service `ui` | `pull_policy: never` |
+| 1re facture analysée « règles seules » (0,49, numéro de facture manquant) | l'API avait démarré pendant le téléchargement du modèle | l'API attend `ollama-init`, qui charge aussi le modèle ; après relance : 0,72, « traité », 3 champs LLM, numéro trouvé |
+| Port 5678 occupé | l'ancien conteneur n8n de l'étape 10 | `docker stop n8n` puis `docker rm n8n` (le volume est conservé) |
+
+La base Docker est distincte de l'installation sans Docker : y créer un compte avec le même email
+que `N8N_OWNER_EMAIL`.
