@@ -1,7 +1,11 @@
-# DocuMind AI
+# DocuSense
 
 Numérisation, classification et extraction intelligente de documents.
 Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPES.md`.
+
+Le projet s'appelait d'abord « DocuMind AI ». Le nom technique `documind` est conservé là où le
+changer casserait une installation existante : dossier du dépôt, base et utilisateur PostgreSQL,
+image Docker, noms des fichiers de workflows n8n.
 
 ## Organisation des dossiers
 
@@ -105,7 +109,7 @@ L'API doit être joignable depuis Docker, donc lancée avec `--host 0.0.0.0` :
 uvicorn app.main:app --reload --app-dir backend --host 0.0.0.0
 ```
 Ajouter au `.env` `N8N_API_KEY` (même commande `secrets.token_urlsafe(32)`) et `N8N_OWNER_EMAIL`
-(le compte DocuMind qui recevra les documents). Installation de n8n dans Docker et import des
+(le compte DocuSense qui recevra les documents). Installation de n8n dans Docker et import des
 workflows : voir `n8n/README.md`. Ensuite, il suffit de copier un document dans `n8n\depot\entrants\`.
 
 ## Évaluation sur documents réels (étape 11)

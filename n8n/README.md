@@ -1,15 +1,15 @@
-# n8n — automatisation de DocuMind (étape 10)
+# n8n — automatisation de DocuSense (étape 10)
 
 Deux workflows, dans `workflows/` :
 
 | Workflow | Déclenchement | Ce qu'il fait |
 |---|---|---|
-| `documind_depot.json` | toutes les minutes | Prend les fichiers PDF/PNG/JPEG déposés dans `depot/entrants/`, les envoie à l'API DocuMind, puis les range dans `traites/`, `a_verifier/` (+ alerte dans `ALERTES.txt`) ou `erreurs/`, avec une ligne dans `journal.csv` |
+| `documind_depot.json` | toutes les minutes | Prend les fichiers PDF/PNG/JPEG déposés dans `depot/entrants/`, les envoie à l'API DocuSense, puis les range dans `traites/`, `a_verifier/` (+ alerte dans `ALERTES.txt`) ou `erreurs/`, avec une ligne dans `journal.csv` |
 | `documind_rapport.json` | chaque soir à 18 h | Demande le rapport du jour à l'API et l'écrit dans `depot/rapports/rapport_AAAA-MM-JJ.txt` |
 
 ## Installation (une fois)
 
-Prérequis : Docker Desktop lancé ; l'API DocuMind lancée avec `--host 0.0.0.0`, et `N8N_API_KEY` et
+Prérequis : Docker Desktop lancé ; l'API DocuSense lancée avec `--host 0.0.0.0`, et `N8N_API_KEY` et
 `N8N_OWNER_EMAIL` renseignés dans `.env`.
 
 ```powershell
@@ -32,10 +32,10 @@ docker run -d --name n8n --restart unless-stopped -p 5678:5678 `
 Puis, dans http://localhost:5678 :
 1. Créer le compte propriétaire de n8n (local).
 2. **Credentials → Add credential → Header Auth** : Name = `X-API-Key`, Value = la valeur de
-   `N8N_API_KEY` ; nommer l'identifiant **Clé API DocuMind**.
+   `N8N_API_KEY` ; nommer l'identifiant **Clé API DocuSense**.
 3. **Workflows → Import from file** : `documind_depot.json`, puis `documind_rapport.json`.
-   Dans chaque bloc HTTP (« Analyser avec DocuMind », « Demander le rapport »), choisir l'identifiant
-   **Clé API DocuMind** s'il n'est pas déjà sélectionné, puis enregistrer.
+   Dans chaque bloc HTTP (« Analyser avec DocuSense », « Demander le rapport »), choisir l'identifiant
+   **Clé API DocuSense** s'il n'est pas déjà sélectionné, puis enregistrer.
 4. **Publish** chaque workflow (un workflow non publié ne se déclenche pas).
 
 Pour **mettre à jour** un workflow déjà importé : le supprimer puis importer la nouvelle version.
@@ -45,7 +45,7 @@ Pour **mettre à jour** un workflow déjà importé : le supprimer puis importer
 
 Copier un document dans `n8n\depot\entrants\`. Dans la minute, il disparaît et réapparaît dans
 `traites\` ou `a_verifier\` ; le résultat est dans `journal.csv`, et le document est visible dans
-l'interface DocuMind (compte `N8N_OWNER_EMAIL`).
+l'interface DocuSense (compte `N8N_OWNER_EMAIL`).
 
 L'API est jointe à l'adresse `http://host.docker.internal:8000` : c'est le nom sous lequel le
 conteneur Docker voit l'ordinateur hôte.

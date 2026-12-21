@@ -1,4 +1,4 @@
-"""Client de l'API DocuMind (étape 9) : TOUS les appels de l'interface passent par ici.
+"""Client de l'API DocuSense (étape 9) : TOUS les appels de l'interface passent par ici.
 
 L'interface ne connaît ni la base de données ni l'IA : elle envoie des requêtes HTTP à l'API
 FastAPI, exactement comme le ferait une application mobile ou n8n. Les écrans (dossier views/)
@@ -106,5 +106,8 @@ class ApiClient:
     def stats(self) -> dict:
         return self._request("GET", "/api/stats").json()
 
-    def export(self, fmt: str = "csv") -> bytes:
-        return self._request("GET", "/api/export", params={"format": fmt}).content
+    def export(self, fmt: str = "csv", category: str | None = None) -> bytes:
+        params = {"format": fmt}
+        if category:                                   # None = tous les documents
+            params["category"] = category
+        return self._request("GET", "/api/export", params=params).content

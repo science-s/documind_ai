@@ -13,7 +13,7 @@
        montants  249.9              (nombre, point décimal, sans devise)
        texte     tel qu'écrit sur le document ; null si l'information n'y figure pas.
    Puis mettez  "complet": true  : un fichier encore à false est ignoré par l'évaluation.
-   Remplissez en regardant LE DOCUMENT, jamais le résultat de DocuMind : sinon la vérité
+   Remplissez en regardant LE DOCUMENT, jamais le résultat de DocuSense : sinon la vérité
    terrain recopierait les erreurs du système et la mesure serait faussée.
 
 Ces fichiers ne vont pas sur GitHub (.gitignore) : ils contiennent des informations personnelles.

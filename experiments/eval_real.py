@@ -82,7 +82,7 @@ def approx_match(gt, pred) -> bool:
 def comparable(doc: dict, pred: dict) -> dict:
     """Valeurs extraites, renommées comme la vérité terrain.
 
-    SROIE dit « company » ; DocuMind dit « marchand » si le ticket est reconnu comme un reçu et
+    SROIE dit « company » ; DocuSense dit « marchand » si le ticket est reconnu comme un reçu et
     « fournisseur » s'il est reconnu comme une facture : les deux comptent pour le même champ.
     """
     out = {k: pred.get(k) for k in doc["fields"]}

@@ -67,7 +67,7 @@ def test_ecran_de_connexion_s_affiche_sans_erreur():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(FRONT / "streamlit_app.py"), default_timeout=30).run()
     assert not at.exception
-    assert at.title[0].value == "DocuMind AI"
+    assert at.title[0].value == "DocuSense"
     assert [t.label for t in at.tabs] == ["Se connecter", "Créer un compte"]
 
 

@@ -53,7 +53,7 @@ def test_health_repond(client):
 
 
 def test_documentation_generee(client):
-    assert client.get("/openapi.json").json()["info"]["title"] == "DocuMind AI"
+    assert client.get("/openapi.json").json()["info"]["title"] == "DocuSense"
     assert client.get("/", follow_redirects=False).headers["location"] == "/docs"
 
 
@@ -315,3 +315,13 @@ def test_export_json_et_isolement(client, fausse_analyse):
     h2 = _auth(client, "autre@exemple.ma")
     assert client.get("/api/export?format=json", headers=h2).json() == []
     assert client.get("/api/export?format=xls", headers=h).status_code == 422
+
+
+def test_export_par_type(client, fausse_analyse):
+    h, doc_id = _doc(client)                                             # une facture
+    r = client.get("/api/export?format=json&category=facture", headers=h)
+    assert len(r.json()) == 1 and "export_facture_" in r.headers["content-disposition"]
+    assert client.get("/api/export?format=json&category=formulaire", headers=h).json() == []
+    tous = client.get("/api/export?format=json", headers=h)
+    assert len(tous.json()) == 1 and "export_tous_" in tous.headers["content-disposition"]
+    assert client.get("/api/export?category=inconnu", headers=h).status_code == 422

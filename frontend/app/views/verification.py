@@ -62,7 +62,7 @@ def _header(doc: dict) -> None:
                f'<div style="width:240px"><div class="dm-label">Confiance globale</div>{theme.confidence_bar(doc["overall_confidence"])}</div>'
                f'<div><div class="dm-label">Sous-type</div>{theme.escape(doc.get("subtype") or "—")}</div>'
                f'<div><div class="dm-label">Lecture</div>{lecture}</div></div></div>')
-    st.markdown("**Parcours de l'IA sur ce document**")
+    st.markdown("**Comment ce document a été analysé**")
     theme.html(theme.steps(ui.pipeline_steps(doc)))
     for warning in doc.get("warnings", []):
         st.warning(warning)
@@ -127,7 +127,7 @@ def _actions(client, doc: dict) -> None:
 
 
 def render() -> None:
-    theme.page_header("Vérification", "Contrôlez le travail de l'IA : chaque champ affiche sa source et sa confiance.")
+    theme.page_header("Vérification", "Vérifiez les informations extraites : chaque champ indique sa source et sa fiabilité.")
     if msg := st.session_state.pop("flash", None):
         st.success(msg)
     client = state.client()

@@ -1,4 +1,4 @@
-# DocuMind AI — tout le projet en une commande (étape 12)
+# DocuSense — tout le projet en une commande (étape 12)
 #
 #   docker compose up -d --build        démarre tout (1re fois : construction + modèle LLM, 5 à 15 min ;
 #                                       ensuite environ 1 min, le temps de charger le modèle en mémoire)

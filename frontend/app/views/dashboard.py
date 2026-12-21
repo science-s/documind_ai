@@ -75,13 +75,20 @@ def render() -> None:
 
     st.divider()
     st.subheader("Exporter")
-    st.caption("Tous vos documents, avec la version validée des champs si elle existe.")
+    counts = stats["par_categorie"]
+    options = [None] + [c for c in ui.CATEGORY_LABELS if counts.get(c)]   # « Tous » puis les types présents
+    category = st.selectbox(
+        "Documents à exporter", options,
+        format_func=lambda c: f"Tous les documents ({stats['documents']})" if c is None
+        else f"{ui.category_label(c)} ({counts[c]})")
+    st.caption("Avec la version validée des champs si elle existe. Pour un seul type, le fichier ne "
+               "contient que les colonnes de ce type (par exemple numéro, date et montants pour les factures).")
     e1, e2 = st.columns(2)
-    today = f"{date.today():%Y%m%d}"
+    name = f"docusense_export_{category or 'tous'}_{date.today():%Y%m%d}"
     try:
-        e1.download_button("Exporter en CSV (Excel)", client.export("csv"), file_name=f"documind_export_{today}.csv",
+        e1.download_button("Exporter en CSV (Excel)", client.export("csv", category), file_name=f"{name}.csv",
                            mime="text/csv", icon=":material/download:", width="stretch")
-        e2.download_button("Exporter en JSON", client.export("json"), file_name=f"documind_export_{today}.json",
+        e2.download_button("Exporter en JSON", client.export("json", category), file_name=f"{name}.json",
                            mime="application/json", icon=":material/download:", width="stretch")
     except ApiError as exc:
         st.error(exc.message)

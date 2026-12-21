@@ -1,4 +1,4 @@
-"""Configuration centrale de DocuMind AI.
+"""Configuration centrale de DocuSense.
 
 Toutes les valeurs se règlent par variables d'environnement (plus tard dans un fichier .env),
 sans toucher au code. Ce fichier grandira à chaque étape (OCR à l'étape 3, classification à l'étape 4...).

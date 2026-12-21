@@ -1,4 +1,4 @@
-# Image unique de DocuMind AI (étape 12) : elle sert à l'API ET à l'interface Streamlit.
+# Image unique de DocuSense (étape 12) : elle sert à l'API ET à l'interface Streamlit.
 # Une seule image = les mêmes versions partout ; seule la commande de démarrage change
 # (voir docker-compose.yml). Construite par :  docker compose build
 FROM python:3.12-slim

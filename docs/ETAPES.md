@@ -18,7 +18,7 @@
 
 **Pourquoi un environnement virtuel (`.venv`)**
 Chaque projet a ses propres versions de bibliothèques. L'environnement virtuel les isole :
-installer FastAPI pour DocuMind ne casse pas vos autres projets.
+installer FastAPI pour DocuSense ne casse pas vos autres projets.
 
 **Environnement constaté (Windows)**
 
@@ -561,7 +561,7 @@ n'ont pas les mêmes champs) ; statut en liste fermée (`en_cours`, `a_verifier`
 
 ## Étape 8 — API FastAPI
 
-**Objectif** : faire de DocuMind un service web. L'interface (étape 9) et n8n (étape 10) passeront
+**Objectif** : faire de DocuSense un service web. L'interface (étape 9) et n8n (étape 10) passeront
 par l'API ; aucun des deux ne touche directement à la base ou à l'IA.
 
 **Lancer** : `uvicorn app.main:app --reload --app-dir backend`, puis http://localhost:8000/docs
@@ -677,7 +677,7 @@ Ces chiffres portent sur 3 documents : ils démontrent l'indicateur, ils n'ont p
 
 **Objectif** : traiter des documents SANS ouvrir l'interface. On dépose un fichier dans un dossier ;
 n8n l'envoie à l'API, range le fichier selon le résultat, prévient quand un humain doit vérifier,
-et produit chaque soir un rapport. L'IA reste dans DocuMind : n8n ne fait qu'orchestrer.
+et produit chaque soir un rapport. L'IA reste dans DocuSense : n8n ne fait qu'orchestrer.
 
 **Installation** : n8n **2.49.9** dans Docker (commande complète dans `n8n/README.md`).
 - Le dossier `n8n\depot` de Windows est monté dans le conteneur sous `/depot`.
@@ -698,7 +698,7 @@ Différences avec les routes de l'interface, et pourquoi :
 - **Authentification par clé d'API** (en-tête `X-API-Key`) au lieu d'un compte et d'un jeton : n8n
   est une machine, pas une personne. La clé est dans `.env` (`N8N_API_KEY`), jamais dans le code ni
   dans les fichiers JSON des workflows ; dans n8n, elle est stockée chiffrée comme « identifiant »
-  (*credential*) **Clé API DocuMind**. Comparaison en temps constant (`secrets.compare_digest`).
+  (*credential*) **Clé API DocuSense**. Comparaison en temps constant (`secrets.compare_digest`).
   Sans clé configurée, l'intégration est désactivée (503) ; clé fausse ou absente → 401.
 - **Analyse synchrone** : l'interface reçoit 202 puis interroge l'API ; n8n, lui, a besoin du
   résultat pour décider où ranger le fichier, donc la réponse attend la fin de l'analyse.
@@ -710,7 +710,7 @@ Différences avec les routes de l'interface, et pourquoi :
 
 ```
 Toutes les minutes → Préparer le lot → déplacer les PDF/PNG/JPEG de entrants/ vers en_traitement/<n° d'exécution>/
-  → Y a-t-il des fichiers ? → Lire les fichiers → Analyser avec DocuMind (POST)
+  → Y a-t-il des fichiers ? → Lire les fichiers → Analyser avec DocuSense (POST)
        ├─ succès → À vérifier ?
        │     ├─ oui → a_verifier/ + ligne dans ALERTES.txt + journal.csv
        │     └─ non → traites/ + journal.csv
@@ -887,7 +887,7 @@ et annotés avec `python -m experiments.real_template` ; puis relancer `eval_rea
 
 ## Étape 12 — Docker : tout le projet en une commande
 
-**Objectif** : lancer DocuMind sur n'importe quel ordinateur avec Docker Desktop, sans installer
+**Objectif** : lancer DocuSense sur n'importe quel ordinateur avec Docker Desktop, sans installer
 Python, Tesseract, PostgreSQL ni Ollama.
 
 ```powershell
@@ -908,7 +908,7 @@ l'application tourne sans droits administrateur (`USER documind`). **`.dockerign
 | `db` | PostgreSQL 17 | aucun port publié : seule l'API lui parle |
 | `ollama` | serveur LLM | `OLLAMA_KEEP_ALIVE=-1` : le modèle reste en mémoire |
 | `ollama-init` | télécharge le modèle, le charge, s'arrête | une seule fois |
-| `api` | image DocuMind | attend la base (healthy) ET le modèle (`service_completed_successfully`) ; surveillé par `/api/health` |
+| `api` | image DocuSense | attend la base (healthy) ET le modèle (`service_completed_successfully`) ; surveillé par `/api/health` |
 | `ui` | même image, commande Streamlit | `API_URL=http://api:8000` (nom du service) |
 | `n8n` | n8n 2.49.9 | réutilise le volume `n8n_data` de l'étape 10 |
 

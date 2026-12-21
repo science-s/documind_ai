@@ -1,5 +1,5 @@
 {
-  "name": "DocuMind — Rapport quotidien",
+  "name": "DocuSense — Rapport quotidien",
   "nodes": [
     {
       "parameters": {
@@ -40,14 +40,14 @@
       "id": "demander-le-rapport",
       "credentials": {
         "httpHeaderAuth": {
-          "id": "DocuMindCle01",
-          "name": "Clé API DocuMind"
+          "id": "DocuSenseCle01",
+          "name": "Clé API DocuSense"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\nconst r = $json;\nconst pct = (v) => v == null ? '-' : (v * 100).toFixed(1).replace('.', ',') + ' %';\nconst num = (v) => v == null ? '-' : Number(v).toFixed(3).replace('.', ',');\nconst libelles = { en_cours: 'en cours', a_verifier: 'à vérifier', traite: 'traité', valide: 'validé', erreur: 'erreur' };\nconst statuts = Object.entries(r.du_jour_par_statut).map(([s, n]) => '  - ' + (libelles[s] || s) + ' : ' + n).join('\\n') || '  (aucun)';\nconst texte = [\n  'RAPPORT DOCUMIND du ' + r.date,\n  '',\n  \"Documents reçus aujourd'hui : \" + r.documents_du_jour,\n  statuts,\n  'Documents en attente de vérification : ' + r.a_verifier_en_attente,\n  'Total des documents : ' + r.total_documents,\n  'Taux de correction (validations humaines) : ' + pct(r.taux_correction),\n  'Confiance moyenne : ' + num(r.confiance_moyenne),\n].join('\\n');\nconst fichier = '/depot/rapports/rapport_' + r.date + '.txt';\nreturn [{ json: { texte, fichier, cmd: 'mkdir -p /depot/rapports && printf \\'%s\\\\n\\' ' + q(texte) + ' > ' + q(fichier) } }];"
+        "jsCode": "const q = (s) => \"'\" + String(s ?? '').replace(/'/g, \"'\\\\''\") + \"'\";\nconst r = $json;\nconst pct = (v) => v == null ? '-' : (v * 100).toFixed(1).replace('.', ',') + ' %';\nconst num = (v) => v == null ? '-' : Number(v).toFixed(3).replace('.', ',');\nconst libelles = { en_cours: 'en cours', a_verifier: 'à vérifier', traite: 'traité', valide: 'validé', erreur: 'erreur' };\nconst statuts = Object.entries(r.du_jour_par_statut).map(([s, n]) => '  - ' + (libelles[s] || s) + ' : ' + n).join('\\n') || '  (aucun)';\nconst texte = [\n  'RAPPORT DOCUSENSE du ' + r.date,\n  '',\n  \"Documents reçus aujourd'hui : \" + r.documents_du_jour,\n  statuts,\n  'Documents en attente de vérification : ' + r.a_verifier_en_attente,\n  'Total des documents : ' + r.total_documents,\n  'Taux de correction (validations humaines) : ' + pct(r.taux_correction),\n  'Confiance moyenne : ' + num(r.confiance_moyenne),\n].join('\\n');\nconst fichier = '/depot/rapports/rapport_' + r.date + '.txt';\nreturn [{ json: { texte, fichier, cmd: 'mkdir -p /depot/rapports && printf \\'%s\\\\n\\' ' + q(texte) + ' > ' + q(fichier) } }];"
       },
       "name": "Rédiger le rapport",
       "type": "n8n-nodes-base.code",

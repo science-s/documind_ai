@@ -1,4 +1,4 @@
-# Dépendances du projet DocuMind AI.
+# Dépendances du projet DocuSense.
 # Ce fichier grandit à chaque étape : on n'ajoute une bibliothèque que quand on en a besoin.
 
 # Étape 1 : tests automatiques

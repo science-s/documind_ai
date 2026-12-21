@@ -68,7 +68,7 @@ h3 {{ font-size: 1.02rem !important; font-weight: 600 !important; }}
 [data-testid="stFileUploader"] section {{ background: {SURFACE}; border: 1px dashed #B8C2CC; border-radius: 8px; }}
 [data-testid="stDataFrame"] {{ border: 1px solid {LINE}; border-radius: 8px; overflow: hidden; }}
 
-/* ------------------------------------------------ composants DocuMind (classes dm-) */
+/* ------------------------------------------------ composants DocuSense (classes dm-) */
 .dm-head {{ border-bottom: 1px solid {LINE}; padding-bottom: .9rem; margin-bottom: 1.3rem; }}
 .dm-head .eyebrow {{ font-size: .75rem; font-weight: 600; color: {ACCENT}; text-transform: uppercase; letter-spacing: .08em; }}
 .dm-head .title {{ font-size: 1.6rem; font-weight: 600; color: {INK}; margin: .15rem 0 .2rem; letter-spacing: -.015em; }}
@@ -115,14 +115,38 @@ h3 {{ font-size: 1.02rem !important; font-weight: 600 !important; }}
 @media (max-width: 900px) {{ .dm-steps {{ flex-wrap: wrap; gap: .8rem; }} .dm-step::after {{ display: none; }} }}
 
 /* Page de connexion */
-.dm-intro {{ background: {ACCENT_DARK}; color: #E8F1F3; border-radius: 8px; padding: 2.2rem 2.2rem 1.8rem; min-height: 430px; }}
-.dm-intro .name {{ font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #9CC7CF; }}
-.dm-intro .lead {{ font-size: 1.65rem; font-weight: 600; color: white; line-height: 1.25; margin: .5rem 0 .8rem; }}
-.dm-intro .p {{ color: #C9DDE1; font-size: .95rem; margin-bottom: 1.3rem; }}
-.dm-intro ul {{ list-style: none; padding: 0; margin: 0; }}
-.dm-intro li {{ padding: .55rem 0; border-top: 1px solid rgba(255,255,255,.12); font-size: .92rem; }}
-.dm-intro li b {{ color: white; font-weight: 600; }}
-.dm-intro .foot {{ margin-top: 1.4rem; font-size: .78rem; color: #8FB5BD; }}
+/* ---- page de connexion */
+.dm-intro {{ background-color: {ACCENT_DARK}; color: #E8F1F3; border-radius: 10px; padding: 2.1rem 2.2rem 1.6rem;
+  background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 18px 18px; }}
+.dm-intro .brand {{ display: flex; align-items: center; gap: .55rem; font-size: .78rem; font-weight: 600;
+  letter-spacing: .12em; text-transform: uppercase; color: #9CC7CF; }}
+.dm-intro .lead {{ font-size: 1.7rem; font-weight: 600; color: white; line-height: 1.22; margin: .9rem 0 .6rem; }}
+.dm-intro .p {{ color: #C9DDE1; font-size: .95rem; margin-bottom: 1.4rem; max-width: 34rem; }}
+.dm-preview {{ display: grid; grid-template-columns: 0.8fr 1.2fr; gap: .9rem; background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: .9rem; margin-bottom: 1.5rem; }}
+.dm-paper {{ background: #FBFCFC; border-radius: 6px; padding: .8rem .75rem; position: relative; min-height: 150px; }}
+.dm-paper .l {{ height: 6px; border-radius: 3px; background: #D5DCE1; margin: 0 0 .45rem; }}
+.dm-paper .hl {{ outline: 2px solid #4FA3B3; outline-offset: 2px; background: #B9D3D9; }}
+.dm-paper .scan {{ position: absolute; left: 6px; right: 6px; top: 58%; height: 2px; background: #4FA3B3; opacity: .8;
+  box-shadow: 0 0 0 3px rgba(79,163,179,.18); }}
+.dm-fields {{ display: flex; flex-direction: column; gap: .4rem; font-size: .8rem; }}
+.dm-fields .top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: .1rem; }}
+.dm-fields .chip {{ background: rgba(255,255,255,.12); border-radius: 999px; padding: .12rem .55rem; font-size: .72rem; color: white; }}
+.dm-fields .row {{ display: flex; justify-content: space-between; gap: .6rem; background: rgba(0,0,0,.16);
+  border-radius: 6px; padding: .38rem .55rem; }}
+.dm-fields .row span:first-child {{ color: #9CC7CF; }}
+.dm-fields .row b {{ color: white; font-weight: 600; display: flex; align-items: center; gap: .35rem; }}
+.dm-fields .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
+.dm-feat {{ display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.4rem; }}
+.dm-feat div {{ display: flex; gap: .7rem; align-items: flex-start; font-size: .86rem; color: #C9DDE1; line-height: 1.4; }}
+.dm-feat svg {{ flex: none; width: 30px; height: 30px; padding: 6px; border-radius: 7px; background: rgba(255,255,255,.1); }}
+.dm-feat b {{ display: block; color: white; font-weight: 600; font-size: .92rem; }}
+.dm-intro .foot {{ display: flex; align-items: center; gap: .45rem; margin-top: 1.5rem; padding-top: 1rem;
+  border-top: 1px solid rgba(255,255,255,.12); font-size: .8rem; color: #9CC7CF; }}
+.dm-welcome {{ padding-top: 1.6rem; }}
+.dm-welcome .eyebrow {{ font-size: .75rem; font-weight: 600; color: {ACCENT}; text-transform: uppercase; letter-spacing: .1em; }}
+.dm-trust {{ display: flex; gap: 1.2rem; flex-wrap: wrap; margin-top: .9rem; font-size: .78rem; color: {MUTED}; }}
+.dm-trust span {{ display: flex; align-items: center; gap: .35rem; }}
 .dm-health {{ display: flex; align-items: center; gap: .45rem; font-size: .82rem; color: {INK}; margin: .2rem 0; }}
 </style>
 """
@@ -139,7 +163,7 @@ def html(fragment: str) -> None:
 
 
 # --------------------------------------------------------------------------- composants
-def page_header(title: str, subtitle: str, eyebrow: str = "DocuMind AI") -> None:
+def page_header(title: str, subtitle: str, eyebrow: str = "DocuSense") -> None:
     html(f'<div class="dm-head"><div class="eyebrow">{escape(eyebrow)}</div>'
          f'<div class="title">{escape(title)}</div><div class="sub">{escape(subtitle)}</div></div>')
 

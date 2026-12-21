@@ -1,4 +1,4 @@
-"""Crée les tables de DocuMind AI dans la base configurée (fichier .env).
+"""Crée les tables de DocuSense dans la base configurée (fichier .env).
 
     python -m scripts.init_db            # crée les tables manquantes
     python -m scripts.init_db --reset    # SUPPRIME tout puis recrée (développement seulement)

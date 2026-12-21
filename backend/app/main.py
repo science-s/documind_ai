@@ -1,4 +1,4 @@
-"""Point d'entrée de l'API DocuMind AI (étape 8).
+"""Point d'entrée de l'API DocuSense (étape 8).
 
 Lancer le serveur (depuis la racine du projet) :
     uvicorn app.main:app --reload --app-dir backend
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="DocuMind AI",
+    title="DocuSense",
     version="0.10.0",
     description="Numérisation, classification et extraction intelligente de documents "
                 "(factures et reçus, attestations, formulaires), avec validation humaine.",

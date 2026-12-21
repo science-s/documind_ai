@@ -1,4 +1,4 @@
-"""Routes pour n8n (étape 10) : l'automatisation parle à DocuMind par l'API.
+"""Routes pour n8n (étape 10) : l'automatisation parle à DocuSense par l'API.
 
 Différences avec les routes de l'interface :
 - n8n s'identifie avec une CLÉ D'API dans l'en-tête « X-API-Key » (pas d'utilisateur ni de
@@ -40,7 +40,7 @@ def n8n_owner(db: Session = Depends(get_db)) -> User:
     user = crud.get_user_by_email(db, settings.n8n_owner_email) if settings.n8n_owner_email else None
     if user is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "N8N_OWNER_EMAIL ne correspond à aucun compte DocuMind.")
+                            "N8N_OWNER_EMAIL ne correspond à aucun compte DocuSense.")
     return user
 
 

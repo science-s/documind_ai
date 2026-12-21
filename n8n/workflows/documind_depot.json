@@ -1,5 +1,5 @@
 {
-  "name": "DocuMind — Dossier de dépôt",
+  "name": "DocuSense — Dossier de dépôt",
   "nodes": [
     {
       "parameters": {
@@ -118,7 +118,7 @@
           "timeout": 300000
         }
       },
-      "name": "Analyser avec DocuMind",
+      "name": "Analyser avec DocuSense",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -128,8 +128,8 @@
       "id": "analyser-avec-documind",
       "credentials": {
         "httpHeaderAuth": {
-          "id": "DocuMindCle01",
-          "name": "Clé API DocuMind"
+          "id": "DocuSenseCle01",
+          "name": "Clé API DocuSense"
         }
       },
       "onError": "continueErrorOutput"
@@ -298,14 +298,14 @@
       "main": [
         [
           {
-            "node": "Analyser avec DocuMind",
+            "node": "Analyser avec DocuSense",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Analyser avec DocuMind": {
+    "Analyser avec DocuSense": {
       "main": [
         [
           {

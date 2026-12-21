@@ -4,7 +4,7 @@ Chaque document est un dictionnaire :
     id        identifiant unique (préfixé par le jeu : « sroie_006 », « xfund_fr_val_0 »...)
     source    SROIE | XFUND-fr | RVL-CDIP | réel
     path      chemin du fichier (image ou PDF)
-    category  la vraie catégorie DocuMind (facture, attestation, formulaire, autre)
+    category  la vraie catégorie DocuSense (facture, attestation, formulaire, autre)
     text      le texte exact, quand le jeu le fournit (pour mesurer l'OCR), sinon absent
     fields    les vraies valeurs des champs, quand le jeu les fournit, sinon absent
 
@@ -54,7 +54,7 @@ def _gt_amount(raw: str) -> float | None:
 def load_sroie(folder: str = "sroie") -> list[dict]:
     """Tickets de caisse : texte exact (fichier .txt de boîtes) et 3 champs comparables aux nôtres.
 
-    SROIE annote aussi l'adresse, que DocuMind n'extrait pas : on ne la compare pas.
+    SROIE annote aussi l'adresse, que DocuSense n'extrait pas : on ne la compare pas.
     Le nom du commerce correspond à notre champ « marchand » (reçu) ou « fournisseur » (facture).
     """
     docs = []
