@@ -40,8 +40,8 @@ Prérequis : Python 3.11 ou plus récent, Git,
 (installé dans `C:\Program Files\Tesseract-OCR`), et [Ollama](https://ollama.com) pour l'étape 6.
 
 ```powershell
-git clone <adresse du dépôt>
-cd documind_ai
+git clone https://github.com/science-s/docusense.git
+cd docusense
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
