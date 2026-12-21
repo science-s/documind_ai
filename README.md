@@ -3,10 +3,6 @@
 Numérisation, classification et extraction intelligente de documents.
 Projet construit étape par étape ; le journal des étapes est dans `docs/ETAPES.md`.
 
-Le projet s'appelait d'abord « DocuMind AI ». Le nom technique `documind` est conservé là où le
-changer casserait une installation existante : dossier du dépôt, base et utilisateur PostgreSQL,
-image Docker, noms des fichiers de workflows n8n.
-
 ## Organisation des dossiers
 
 | Dossier | Rôle |
