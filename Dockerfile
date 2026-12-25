@@ -17,8 +17,8 @@ WORKDIR /app
 
 # Les bibliothèques d'abord : cette couche reste en cache tant que requirements.txt ne change pas,
 # donc modifier le code ne relance pas toute l'installation.
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements-ui.txt ./
+RUN pip install -r requirements.txt -r requirements-ui.txt
 
 # Le code (le reste est exclu par .dockerignore : .env, données, .venv, tests...)
 COPY backend/ backend/

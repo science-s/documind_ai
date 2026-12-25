@@ -1,42 +1,29 @@
-# Dépendances du projet DocuSense.
-# Ce fichier grandit à chaque étape : on n'ajoute une bibliothèque que quand on en a besoin.
+# Dépendances de PRODUCTION de l'API DocuSense (ce qui tourne dans Docker et sur Azure).
+# Versions figées (==) : la même installation partout (PC, GitHub Actions, Docker, Azure).
+# Interface Streamlit : requirements-ui.txt   |   Développement et tests : requirements-dev.txt
 
-# Étape 1 : tests automatiques
-pytest>=8.0
+# Lecture des documents et OCR
+pymupdf==2.1
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.0.0.93
+pytesseract==0.3.13
 
-# Étape 2 : générateur de documents synthétiques
-faker>=25.0        # fausses données réalistes (adresses en français)
-reportlab>=4.0     # dessin des PDF
-pymupdf>=1.24      # conversion PDF -> image (et lecture des PDF à l'étape 3)
-pillow>=10.0       # manipulation d'images (rotation, flou, compression)
-numpy>=1.26        # bruit aléatoire sur les pixels
+# Classification : le modèle .joblib doit être rechargé avec la MÊME version de scikit-learn
+scikit-learn==1.9.1
+joblib==1.6.0
 
-# Étape 3 : lecture des documents et OCR
-pytesseract>=0.3.10              # pilote le programme Tesseract depuis Python
-opencv-python-headless>=4.9      # traitement d'image (rotation, filtres) ; "headless" = sans fenêtres
-jiwer>=3.0                       # calcul du CER et du WER
+# Requêtes HTTP vers le LLM local (Ollama)
+httpx==0.28.1
 
-# Étape 4 : classification
-scikit-learn>=1.4     # TF-IDF, régression logistique, métriques (accuracy, F1, matrice de confusion)
-joblib>=1.3           # enregistrer et recharger le modèle entraîné
+# Base de données
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
+python-dotenv==1.2.4
 
-# Étape 6 : LLM local (Ollama)
-httpx>=0.27           # envoyer les requêtes HTTP au service Ollama
-
-# Étape 7 : base de données PostgreSQL
-sqlalchemy>=2.0          # parler à la base en Python (tables = classes) plutôt qu'en SQL écrit à la main
-psycopg[binary]>=3.1     # le « pilote » : la connexion réseau entre Python et PostgreSQL
-python-dotenv>=1.0       # lire le fichier .env (adresse et mot de passe de la base)
-
-# Étape 8 : API FastAPI
-fastapi>=0.110           # le framework de l'API (routes, validation des données, documentation /docs)
-uvicorn[standard]>=0.29  # le serveur web qui fait tourner l'API
-python-multipart>=0.0.9  # recevoir des fichiers et des formulaires (import, connexion)
-bcrypt>=4.1              # hacher les mots de passe (jamais stockés en clair)
-pyjwt>=2.8               # créer et vérifier les jetons de connexion (JWT)
-
-# Étape 9 : interface Streamlit
-streamlit>=1.46       # l'interface web, écrite en Python
-
-# Étape 11 : évaluation sur documents réels : aucune nouvelle bibliothèque
-# (pandas et pyarrow, qui lisent le jeu RVL-CDIP, sont déjà installés avec Streamlit)
+# API
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+python-multipart==0.0.34
+bcrypt==5.1.0
+PyJWT==2.15.1

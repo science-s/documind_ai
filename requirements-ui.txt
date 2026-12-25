@@ -1,0 +1,5 @@
+# Dépendances de l'INTERFACE Streamlit (service « ui » de docker-compose).
+streamlit==1.68.0
+httpx==0.28.1
+pymupdf==2.1
+pandas==3.1.2

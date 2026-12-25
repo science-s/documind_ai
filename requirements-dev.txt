@@ -1,0 +1,21 @@
+# Dépendances de DÉVELOPPEMENT : PC du développeur et GitHub Actions. Jamais en production.
+# -r : inclut un autre fichier (l'API et l'interface sont testées, donc installées aussi)
+-r requirements.txt
+-r requirements-ui.txt
+
+# Tests et couverture du code
+pytest==9.2.0
+pytest-cov==7.1.0
+
+# Qualité du code
+ruff==0.17.8
+black==26.12.0
+
+# Suivi des expériences et des modèles
+mlflow==3.19.0
+
+# Générateur de données synthétiques et scripts d'évaluation
+Faker==40.54.0
+reportlab==5.1.0
+jiwer==4.0.0
+pyarrow==26.0.1

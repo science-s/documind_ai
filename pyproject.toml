@@ -1,0 +1,23 @@
+# Configuration des outils de qualité (TP intégrateur, partie « Qualité du code »).
+# Ruff, Black et Pytest lisent automatiquement ce fichier : aucune option à retenir en ligne de commande.
+# Les MÊMES règles s'appliquent sur le PC du développeur et dans GitHub Actions.
+
+[tool.black]
+# Black FORMATE le code (espaces, retours à la ligne, guillemets) : il n'y a plus de débat de style.
+line-length = 88
+target-version = ["py312"]          # Python de la production (Dockerfile)
+extend-exclude = '(\.venv|mlruns|data/public|experiments/cache)'
+
+[tool.ruff]
+# Ruff ANALYSE le code (linter) : erreurs, imports inutiles, imports mal triés.
+line-length = 88
+target-version = "py312"
+src = [".", "backend"]              # « app » (dans backend/) et « experiments » sont NOS paquets
+extend-exclude = [".venv", "mlruns", "data/public", "experiments/cache"]
+
+[tool.ruff.lint]
+# E : erreurs de style PEP 8   F : erreurs logiques (Pyflakes)   I : ordre des imports (isort)
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

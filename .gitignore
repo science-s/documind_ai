@@ -23,3 +23,14 @@ n8n/depot/
 data/public/*/
 data/real/**/*.json
 data/real/**/*.jpeg
+
+# TP intégrateur (MLOps) : fichiers produits par les outils, jamais publiés
+mlruns/
+mlflow.db
+.coverage
+coverage.xml
+pytest-report.xml
+htmlcov/
+.ruff_cache/
+reports/
+*.jtl
