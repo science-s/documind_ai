@@ -172,7 +172,7 @@ def _company_line(lines: list[str]) -> str | None:
         if re.match(r"(client|destinataire|factur|bill|ship|livr|sold\s*to)", folded):
             continue  # c'est l'entreprise CLIENTE, pas l'émetteur
         if re.search(COMPANY_FORM, folded):
-            cleaned = re.sub(r"\s*\([^)]*\d[^)]*\)\s*$", "", line).strip(" .,:;")
+            cleaned = re.sub(r"\s*\([^)\d]*\d[^)]*\)\s*$", "", line).strip(" .,:;")
             return normalize_text(cleaned)
     return None
 
@@ -189,7 +189,7 @@ def _header_name(lines: list[str]) -> str | None:
     """Premier libellé « d'en-tête » : souvent le nom de l'émetteur."""
     skip = (
         r"^(facture|invoice|recu|ticket|attestation|certificat|formulaire|fiche|demande"
-        r"|page|date|tel|t[ée]l|adresse|ice|rc|if)\b"
+        r"|page|date|t[ée]l|adresse|ice|rc|if)\b"
     )
     for line in lines[:6]:
         f = _fold(line)
@@ -265,7 +265,7 @@ def _facture(lines, text, subtype) -> dict[str, FieldValue]:
     out["tva"] = _fv(tva, c)
 
     ice = None
-    if m := re.search(r"\bICE\b\s*[:N°o.]*\s*([\d\s]{15,22})", text, re.I):
+    if m := re.search(r"\bICE\b[\s:N°o.]*(\d[\d\s]{14,21})", text, re.I):
         ice = normalize_ice(m.group(1))
     out["ice_fournisseur"] = _fv(ice, LABELED)
     return out

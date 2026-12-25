@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: documind
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-documind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definissez POSTGRES_PASSWORD dans le fichier .env}
       POSTGRES_DB: documind
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -65,7 +65,7 @@ services:
         required: false                # sans .env, le projet démarre quand même (valeurs par défaut)
     environment:
       # Ces valeurs REMPLACENT celles de .env, qui visent l'installation sans Docker (localhost)
-      DATABASE_URL: postgresql+psycopg://documind:${POSTGRES_PASSWORD:-documind}@db:5432/documind
+      DATABASE_URL: postgresql+psycopg://documind:${POSTGRES_PASSWORD:?Definissez POSTGRES_PASSWORD dans le fichier .env}@db:5432/documind
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
       STORAGE_DIR: /data/storage

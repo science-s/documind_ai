@@ -195,6 +195,18 @@ def test_type_reconnu_par_la_signature_pas_par_le_nom():
         storage.inspect_bytes(b"MZ programme windows renomme en .pdf")
 
 
+def test_enregistrement_reste_dans_le_dossier_prevu(tmp_path):
+    """Défense contre la traversée de répertoire : jamais d'écriture hors du dossier."""
+    path = storage.save_bytes(PDF, ".pdf", tmp_path)
+    assert path.parent == tmp_path.resolve() and path.read_bytes() == PDF
+    for mauvaise in ("/../../evil.pdf", ".exe", "/x.py"):
+        with pytest.raises(storage.UnsupportedFile):
+            storage.save_bytes(PDF, mauvaise, tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == [
+        path.name
+    ]  # rien d'autre n'a été écrit
+
+
 def test_fichier_trop_gros_ou_vide_refuse():
     with pytest.raises(storage.UnsupportedFile):
         storage.inspect_bytes(b"%PDF-" + b"0" * (2 * 1024 * 1024), max_mb=1)
