@@ -4,6 +4,7 @@ Un classifieur reçoit le TEXTE d'un document (sortie de l'étape 3) et répond 
 « c'est une facture, avec telle probabilité ». Comme pour l'OCR, chaque méthode respecte
 le même contrat, ce qui permet de les comparer et d'en changer par configuration.
 """
+
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -13,8 +14,8 @@ from app.ai.extraction.normalize import strip_accents
 
 @dataclass
 class ClassificationResult:
-    category: str             # facture | attestation | formulaire | autre
-    confidence: float         # probabilité de la catégorie retenue (0..1)
+    category: str  # facture | attestation | formulaire | autre
+    confidence: float  # probabilité de la catégorie retenue (0..1)
     scores: dict[str, float]  # probabilité de chaque catégorie
 
 
@@ -37,7 +38,9 @@ def clean_for_classification(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def get_classifier(name: str = "tfidf", model_path=None, threshold: float = 0.6) -> Classifier:
+def get_classifier(
+    name: str = "tfidf", model_path=None, threshold: float = 0.6
+) -> Classifier:
     """Fabrique : renvoie le classifieur demandé.
 
     Si le modèle TF-IDF n'a pas encore été entraîné, on retombe sur les mots-clés :
@@ -45,12 +48,15 @@ def get_classifier(name: str = "tfidf", model_path=None, threshold: float = 0.6)
     """
     if name == "llm":
         from app.ai.classification.llm import LLMClassifier
+
         return LLMClassifier()
     if name == "tfidf":
         from app.ai.classification.tfidf import TfidfClassifier
+
         try:
             return TfidfClassifier(model_path, threshold)
         except FileNotFoundError:
             pass
     from app.ai.classification.keywords import KeywordClassifier
+
     return KeywordClassifier()

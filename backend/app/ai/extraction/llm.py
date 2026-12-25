@@ -10,6 +10,7 @@ Ses deux défauts, et les parades :
   -> consigne de répondre null, puis vérification que la valeur figure dans le texte
      (`validators.is_grounded`) : sinon, alerte et confiance divisée par deux.
 """
+
 from app.ai.extraction.base import ExtractionResult, Extractor, FieldValue
 from app.ai.extraction.normalize import normalize_value
 from app.ai.extraction.rules import detect_subtype
@@ -26,11 +27,21 @@ Règles strictes :
 - Montants : nombre décimal sans devise ni séparateur de milliers (exemple : 1234.56).
 Réponds uniquement avec l'objet JSON demandé."""
 
-LLM_CONFIDENCE = 0.7   # confiance par défaut d'une valeur proposée par le LLM
+LLM_CONFIDENCE = 0.7  # confiance par défaut d'une valeur proposée par le LLM
 
 # Réponses qui veulent dire « rien » : le LLM écrit parfois "null" en toutes lettres
 # au lieu de la valeur JSON null (constaté pendant la validation de l'étape 6).
-EMPTY_ANSWERS = {"", "null", "none", "n/a", "na", "non trouvé", "non trouve", "inconnu", "-"}
+EMPTY_ANSWERS = {
+    "",
+    "null",
+    "none",
+    "n/a",
+    "na",
+    "non trouvé",
+    "non trouve",
+    "inconnu",
+    "-",
+}
 
 
 def json_schema_for(specs: list[FieldSpec]) -> dict:
@@ -40,7 +51,10 @@ def json_schema_for(specs: list[FieldSpec]) -> dict:
         if s.type == "amount":
             props[s.name] = {"type": ["number", "null"]}
         elif s.type == "enum":
-            props[s.name] = {"type": ["string", "null"], "enum": list(s.choices) + [None]}
+            props[s.name] = {
+                "type": ["string", "null"],
+                "enum": list(s.choices) + [None],
+            }
         else:
             props[s.name] = {"type": ["string", "null"]}
     return {"type": "object", "properties": props, "required": [s.name for s in specs]}
@@ -57,10 +71,12 @@ def build_prompt(text: str, specs: list[FieldSpec], subtype: str | None) -> str:
         lines.append(line)
     fields = "\n".join(lines)
     kind = SUBTYPE_LABELS.get(subtype or "", "document")
-    return f"Type de document : {kind}\nChamps à extraire :\n{fields}\n\nTexte du document :\n\"\"\"\n{text[:3500]}\n\"\"\""
+    return f'Type de document : {kind}\nChamps à extraire :\n{fields}\n\nTexte du document :\n"""\n{text[:3500]}\n"""'
 
 
-def llm_extract_fields(text: str, specs: list[FieldSpec], subtype: str | None) -> dict[str, FieldValue]:
+def llm_extract_fields(
+    text: str, specs: list[FieldSpec], subtype: str | None
+) -> dict[str, FieldValue]:
     """Un seul appel au LLM pour tous les champs demandés, puis normalisation (étape 1)."""
     raw = chat_json(SYSTEM, build_prompt(text, specs, subtype), json_schema_for(specs))
     out = {}
@@ -69,18 +85,26 @@ def llm_extract_fields(text: str, specs: list[FieldSpec], subtype: str | None) -
         if isinstance(answer, str) and answer.strip().lower() in EMPTY_ANSWERS:
             answer = None
         value = normalize_value(s.type, answer)
-        out[s.name] = FieldValue(value, LLM_CONFIDENCE if value is not None else 0.0,
-                                 "llm" if value is not None else "none")
+        out[s.name] = FieldValue(
+            value,
+            LLM_CONFIDENCE if value is not None else 0.0,
+            "llm" if value is not None else "none",
+        )
     return out
 
 
 class LLMExtractor(Extractor):
     """Tous les champs par le LLM (variante comparée dans l'expérience 3)."""
+
     name = "llm"
 
-    def extract(self, text: str, category: str, subtype: str | None = None) -> ExtractionResult:
+    def extract(
+        self, text: str, category: str, subtype: str | None = None
+    ) -> ExtractionResult:
         subtype = subtype or detect_subtype(text, category)
         specs = get_specs(category, subtype)
         if not specs:
             return ExtractionResult(category, None, {})
-        return ExtractionResult(category, subtype, llm_extract_fields(text, specs, subtype))
+        return ExtractionResult(
+            category, subtype, llm_extract_fields(text, specs, subtype)
+        )

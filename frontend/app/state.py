@@ -5,8 +5,8 @@ Streamlit RÉEXÉCUTE tout le script à chaque clic. Ce qui doit survivre d'un c
 `st.session_state` : un dictionnaire propre à chaque onglet du navigateur, gardé en mémoire
 tant que l'onglet est ouvert. Rien n'est écrit sur le disque : rafraîchir la page déconnecte.
 """
-import streamlit as st
 
+import streamlit as st
 from api_client import ApiClient
 
 

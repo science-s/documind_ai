@@ -6,6 +6,7 @@ ne contiennent que de l'affichage ; ce fichier contient tout le dialogue avec l'
 
 Adresse de l'API : variable d'environnement API_URL (par défaut http://localhost:8000).
 """
+
 import os
 
 import httpx
@@ -31,13 +32,21 @@ def error_message(response: httpx.Response) -> str:
         return detail
     if isinstance(detail, dict):
         return detail.get("message", str(detail))
-    if isinstance(detail, list):        # erreurs de validation Pydantic (422)
-        return " ; ".join(f"{'.'.join(str(x) for x in e.get('loc', [])[1:])} : {e.get('msg')}" for e in detail)
+    if isinstance(detail, list):  # erreurs de validation Pydantic (422)
+        return " ; ".join(
+            f"{'.'.join(str(x) for x in e.get('loc', [])[1:])} : {e.get('msg')}"
+            for e in detail
+        )
     return f"Erreur {response.status_code}"
 
 
 class ApiClient:
-    def __init__(self, token: str | None = None, base_url: str = API_URL, transport: httpx.BaseTransport | None = None):
+    def __init__(
+        self,
+        token: str | None = None,
+        base_url: str = API_URL,
+        transport: httpx.BaseTransport | None = None,
+    ):
         self.token = token
         # transport : permet aux tests de simuler l'API sans serveur
         self._http = httpx.Client(base_url=base_url, timeout=60, transport=transport)
@@ -46,12 +55,16 @@ class ApiClient:
     def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         headers = kwargs.pop("headers", {})
         if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"      # le jeton JWT de l'étape 8
+            # le jeton JWT de l'étape 8
+            headers["Authorization"] = f"Bearer {self.token}"
         try:
             response = self._http.request(method, path, headers=headers, **kwargs)
         except httpx.TransportError:
-            raise ApiError(0, f"API injoignable à {self._http.base_url}. Lancez-la avec : "
-                              "uvicorn app.main:app --reload --app-dir backend")
+            raise ApiError(
+                0,
+                f"API injoignable à {self._http.base_url}. Lancez-la avec : "
+                "uvicorn app.main:app --reload --app-dir backend",
+            )
         if response.status_code >= 400:
             payload = None
             try:
@@ -66,12 +79,17 @@ class ApiClient:
         return self._request("GET", "/api/health").json()
 
     def register(self, email: str, password: str, full_name: str | None = None) -> dict:
-        return self._request("POST", "/api/auth/register",
-                             json={"email": email, "password": password, "full_name": full_name or None}).json()
+        return self._request(
+            "POST",
+            "/api/auth/register",
+            json={"email": email, "password": password, "full_name": full_name or None},
+        ).json()
 
     def login(self, email: str, password: str) -> str:
         """Connexion (formulaire OAuth2 : username = email). Garde le jeton pour les appels suivants."""
-        token = self._request("POST", "/api/auth/login", data={"username": email, "password": password}).json()["access_token"]
+        token = self._request(
+            "POST", "/api/auth/login", data={"username": email, "password": password}
+        ).json()["access_token"]
         self.token = token
         return token
 
@@ -80,10 +98,18 @@ class ApiClient:
 
     # ------------------------------------------------------------------ documents
     def upload(self, filename: str, data: bytes, mime_type: str) -> dict:
-        return self._request("POST", "/api/documents", files={"file": (filename, data, mime_type)}).json()
+        return self._request(
+            "POST", "/api/documents", files={"file": (filename, data, mime_type)}
+        ).json()
 
-    def list_documents(self, status: str | None = None, category: str | None = None, limit: int = 200) -> list[dict]:
-        params = {k: v for k, v in {"status": status, "category": category, "limit": limit}.items() if v}
+    def list_documents(
+        self, status: str | None = None, category: str | None = None, limit: int = 200
+    ) -> list[dict]:
+        params = {
+            k: v
+            for k, v in {"status": status, "category": category, "limit": limit}.items()
+            if v
+        }
         return self._request("GET", "/api/documents", params=params).json()
 
     def get_document(self, document_id: str) -> dict:
@@ -94,7 +120,9 @@ class ApiClient:
         return r.content, r.headers.get("content-type", "")
 
     def validate(self, document_id: str, fields: dict) -> dict:
-        return self._request("POST", f"/api/documents/{document_id}/validate", json={"fields": fields}).json()
+        return self._request(
+            "POST", f"/api/documents/{document_id}/validate", json={"fields": fields}
+        ).json()
 
     def reprocess(self, document_id: str) -> dict:
         return self._request("POST", f"/api/documents/{document_id}/reprocess").json()
@@ -108,6 +136,6 @@ class ApiClient:
 
     def export(self, fmt: str = "csv", category: str | None = None) -> bytes:
         params = {"format": fmt}
-        if category:                                   # None = tous les documents
+        if category:  # None = tous les documents
             params["category"] = category
         return self._request("GET", "/api/export", params=params).content

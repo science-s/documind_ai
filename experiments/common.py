@@ -3,6 +3,7 @@
 Les expériences se lancent depuis la racine du projet :  python -m experiments.eval_ocr
 Ce fichier grandit avec les étapes : métriques OCR (étape 3), métriques d'extraction (étape 5).
 """
+
 import csv
 import json
 import sys
@@ -31,20 +32,28 @@ def load_docs(split: str, root: Path | None = None) -> list[dict]:
     for js in sorted((root / split).glob("*/*.json")):
         gt = json.loads(js.read_text(encoding="utf-8"))
         gt["pdf"] = js.with_suffix(".pdf")
-        gt["image"] = next((p for p in (js.with_suffix(".png"), js.with_suffix(".jpg")) if p.exists()), None)
+        gt["image"] = next(
+            (p for p in (js.with_suffix(".png"), js.with_suffix(".jpg")) if p.exists()),
+            None,
+        )
         docs.append(gt)
     if not docs:
-        sys.exit(f"Aucun document dans {root / split}. Lancez d'abord data/generator/generate.py")
+        sys.exit(
+            f"Aucun document dans {root / split}. Lancez d'abord data/generator/generate.py"
+        )
     return docs
 
 
 def native_text(pdf: Path) -> str:
     import pymupdf
+
     with pymupdf.open(pdf) as d:
         return "\n".join(page.get_text("text") for page in d)
 
 
-def ocr_texts(docs: list[dict], engine: str = "tesseract", preprocess: bool = True) -> dict[str, dict]:
+def ocr_texts(
+    docs: list[dict], engine: str = "tesseract", preprocess: bool = True
+) -> dict[str, dict]:
     """OCR des images, mis en CACHE dans experiments/cache/.
 
     L'OCR est l'étape la plus lente (environ une demi-seconde par page). Les expériences
@@ -52,18 +61,32 @@ def ocr_texts(docs: list[dict], engine: str = "tesseract", preprocess: bool = Tr
     Supprimez le fichier de cache si vous modifiez le prétraitement.
     """
     from app.ai.ocr.base import DocumentReader, get_ocr_engine
+
     cache_file = CACHE / f"ocr_{engine}_{'prep' if preprocess else 'raw'}.json"
-    cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.exists() else {}
+    cache = (
+        json.loads(cache_file.read_text(encoding="utf-8"))
+        if cache_file.exists()
+        else {}
+    )
     todo = [d for d in docs if d["id"] not in cache and d.get("image")]
-    reader = DocumentReader(get_ocr_engine(engine), preprocess=preprocess) if todo else None
+    reader = (
+        DocumentReader(get_ocr_engine(engine), preprocess=preprocess) if todo else None
+    )
     for i, d in enumerate(todo, 1):
         t0 = time.perf_counter()
         res = reader.read(d["image"], "image/png")
-        cache[d["id"]] = {"text": res.text, "confidence": res.confidence,
-                          "seconds": round(time.perf_counter() - t0, 3)}
+        cache[d["id"]] = {
+            "text": res.text,
+            "confidence": res.confidence,
+            "seconds": round(time.perf_counter() - t0, 3),
+        }
         if i % 20 == 0 or i == len(todo):
-            print(f"  OCR {engine} {'avec' if preprocess else 'sans'} prétraitement : {i}/{len(todo)}")
-            cache_file.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+            print(
+                f"  OCR {engine} {'avec' if preprocess else 'sans'} prétraitement : {i}/{len(todo)}"
+            )
+            cache_file.write_text(
+                json.dumps(cache, ensure_ascii=False), encoding="utf-8"
+            )
     return cache
 
 
@@ -133,15 +156,27 @@ class FieldScorer:
 
     @staticmethod
     def _prf(tp, fp, fn):
-        p = tp / (tp + fp) if tp + fp else 0.0     # précision : parmi ce qu'on a extrait, la part juste
-        r = tp / (tp + fn) if tp + fn else 0.0     # rappel : parmi ce qu'il fallait trouver, la part trouvée
+        p = (
+            tp / (tp + fp) if tp + fp else 0.0
+        )  # précision : parmi ce qu'on a extrait, la part juste
+        r = (
+            tp / (tp + fn) if tp + fn else 0.0
+        )  # rappel : parmi ce qu'il fallait trouver, la part trouvée
         return p, r, (2 * p * r / (p + r) if p + r else 0.0)
 
     def per_field(self) -> list[dict]:
         rows = []
         for name, s in sorted(self.stats.items()):
             p, r, f = self._prf(s["tp"], s["fp"], s["fn"])
-            rows.append({"champ": name, "n": s["n"], "precision": round(p, 3), "rappel": round(r, 3), "f1": round(f, 3)})
+            rows.append(
+                {
+                    "champ": name,
+                    "n": s["n"],
+                    "precision": round(p, 3),
+                    "rappel": round(r, 3),
+                    "f1": round(f, 3),
+                }
+            )
         return rows
 
     def summary(self) -> dict:
@@ -149,15 +184,23 @@ class FieldScorer:
         fp = sum(s["fp"] for s in self.stats.values())
         fn = sum(s["fn"] for s in self.stats.values())
         p, r, f = self._prf(tp, fp, fn)
-        return {"documents": self.docs, "precision_micro": round(p, 3), "rappel_micro": round(r, 3),
-                "f1_micro": round(f, 3),
-                "f1_macro": round(sum(x["f1"] for x in self.per_field()) / max(1, len(self.stats)), 3),
-                "exact_match_doc": round(self.exact / max(1, self.docs), 3),
-                # Le taux seul peut tromper : 13 inventions sur 15 champs vides donnent 86,7 %.
-                # On affiche donc aussi les deux nombres qui le composent.
-                "champs_vides_attendus": self.null_fields,
-                "inventions": self.invented,
-                "taux_invention": round(self.invented / self.null_fields, 3) if self.null_fields else None}
+        return {
+            "documents": self.docs,
+            "precision_micro": round(p, 3),
+            "rappel_micro": round(r, 3),
+            "f1_micro": round(f, 3),
+            "f1_macro": round(
+                sum(x["f1"] for x in self.per_field()) / max(1, len(self.stats)), 3
+            ),
+            "exact_match_doc": round(self.exact / max(1, self.docs), 3),
+            # Le taux seul peut tromper : 13 inventions sur 15 champs vides donnent 86,7 %.
+            # On affiche donc aussi les deux nombres qui le composent.
+            "champs_vides_attendus": self.null_fields,
+            "inventions": self.invented,
+            "taux_invention": (
+                round(self.invented / self.null_fields, 3) if self.null_fields else None
+            ),
+        }
 
 
 # ----------------------------------------------------------------------------- sorties
@@ -177,5 +220,7 @@ def md_table(rows: list[dict]) -> str:
     cols = list(rows[0].keys())
     out = "| " + " | ".join(cols) + " |\n|" + "---|" * len(cols) + "\n"
     for r in rows:
-        out += "| " + " | ".join("" if r[c] is None else str(r[c]) for c in cols) + " |\n"
+        out += (
+            "| " + " | ".join("" if r[c] is None else str(r[c]) for c in cols) + " |\n"
+        )
     return out

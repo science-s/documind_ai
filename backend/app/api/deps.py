@@ -5,6 +5,7 @@ FastAPI appelle automatiquement ces fonctions pour chaque requête qui les deman
 ouverte, validée à la fin de la requête si tout s'est bien passé, annulée sinon.
 Les tests remplacent `get_db` par une base SQLite temporaire (app.dependency_overrides).
 """
+
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -43,11 +44,16 @@ def get_storage_dir() -> Path:
     return settings.storage_dir
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(
+    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+) -> User:
     """L'utilisateur connecté. Toute route qui en dépend est inaccessible sans jeton valide (401)."""
     user_id = decode_access_token(token)
     user = db.get(User, user_id) if user_id is not None else None
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton invalide ou expiré : reconnectez-vous.",
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Jeton invalide ou expiré : reconnectez-vous.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user

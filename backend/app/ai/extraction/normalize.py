@@ -8,19 +8,55 @@ Règles fixées à l'étape 2 de la conception :
 - montants -> nombre décimal (float), la devise est stockée à part (MAD, EUR...) ;
 - valeur introuvable ou illisible -> None (jamais une valeur inventée).
 """
+
 import re
 import unicodedata
 from datetime import date
 
 MONTHS = {
-    "janvier": 1, "janv": 1, "fevrier": 2, "fevr": 2, "fev": 2, "mars": 3, "avril": 4, "avr": 4,
-    "mai": 5, "juin": 6, "juillet": 7, "juil": 7, "aout": 8, "septembre": 9, "sept": 9,
-    "octobre": 10, "oct": 10, "novembre": 11, "nov": 11, "decembre": 12, "dec": 12,
+    "janvier": 1,
+    "janv": 1,
+    "fevrier": 2,
+    "fevr": 2,
+    "fev": 2,
+    "mars": 3,
+    "avril": 4,
+    "avr": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "juil": 7,
+    "aout": 8,
+    "septembre": 9,
+    "sept": 9,
+    "octobre": 10,
+    "oct": 10,
+    "novembre": 11,
+    "nov": 11,
+    "decembre": 12,
+    "dec": 12,
     # anglais : pour le jeu public SROIE (reçus en anglais)
-    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
-    "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
     # abréviations anglaises (étape 11 : « 21 Mar 2018 » sur les tickets réels)
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
 }
 
 # (expression régulière, code ISO de la devise)
@@ -33,18 +69,24 @@ CURRENCIES = [
 
 def strip_accents(text: str) -> str:
     """« Février » -> « Fevrier ». On décompose chaque lettre accentuée et on retire l'accent."""
-    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"
+    )
 
 
 # ------------------------------------------------------------------------------ dates
-DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")                                  # 2026-11-14
-DATE_NUMERIC = re.compile(r"\b(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})\b")  # 14/11/2026
-DATE_TEXT = re.compile(r"\b(\d{1,2})(?:er)?\s+([a-zA-Z]{3,10})\.?\s+(\d{4})\b")        # 14 novembre 2026
+DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")  # 2026-11-14
+DATE_NUMERIC = re.compile(
+    r"\b(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})\b"
+)  # 14/11/2026
+DATE_TEXT = re.compile(
+    r"\b(\d{1,2})(?:er)?\s+([a-zA-Z]{3,10})\.?\s+(\d{4})\b"
+)  # 14 novembre 2026
 
 
 def _make_date(year: int, month: int, day: int) -> str | None:
     """Construit la date si elle existe vraiment (le 31/02 est refusé)."""
-    if year < 100:                      # année sur 2 chiffres : 26 -> 2026
+    if year < 100:  # année sur 2 chiffres : 26 -> 2026
         year += 2000 if year < 70 else 1900
     try:
         return date(year, month, day).isoformat()
@@ -86,15 +128,19 @@ def normalize_amount(value) -> float | None:
     if "," in s and "." in s:
         # Les deux séparateurs sont présents : le DERNIER est le séparateur décimal.
         if s.rfind(",") > s.rfind("."):
-            s = s.replace(".", "").replace(",", ".")   # 1.234,56 (style français)
+            s = s.replace(".", "").replace(",", ".")  # 1.234,56 (style français)
         else:
-            s = s.replace(",", "")                     # 1,234.56 (style anglais)
+            s = s.replace(",", "")  # 1,234.56 (style anglais)
     elif "," in s:
         # Une seule virgule : décimale si suivie de 1 ou 2 chiffres (12,5 ou 72,99),
         # sinon séparateur de milliers (1,234).
-        s = s.replace(",", ".") if len(s.split(",")[-1]) in (1, 2) else s.replace(",", "")
+        s = (
+            s.replace(",", ".")
+            if len(s.split(",")[-1]) in (1, 2)
+            else s.replace(",", "")
+        )
     elif s.count(".") > 1:
-        s = s.replace(".", "")                         # 1.234.567
+        s = s.replace(".", "")  # 1.234.567
     try:
         return round(float(s), 2)
     except ValueError:
@@ -137,7 +183,9 @@ def normalize_value(type_: str, value):
     if type_ == "currency":
         if not value:
             return None
-        return str(value).upper() if len(str(value)) == 3 else detect_currency(str(value))
+        return (
+            str(value).upper() if len(str(value)) == 3 else detect_currency(str(value))
+        )
     if type_ == "ice":
         return normalize_ice(value)
     if type_ == "enum":

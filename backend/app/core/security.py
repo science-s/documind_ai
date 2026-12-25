@@ -11,6 +11,7 @@ l'identifiant de l'utilisateur et une date d'expiration, SIGNÉ avec la clé sec
 Le client le renvoie à chaque requête (en-tête « Authorization: Bearer <jeton> »). L'API vérifie
 la signature : un jeton modifié ou expiré est refusé. Pas besoin de stocker de session côté serveur.
 """
+
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -23,8 +24,10 @@ from app.config import settings
 ALGORITHM = "HS256"
 SECRET_KEY = settings.secret_key or secrets.token_urlsafe(32)
 if not settings.secret_key:
-    logging.getLogger(__name__).warning("SECRET_KEY absente du .env : clé aléatoire temporaire "
-                                        "(les jetons seront invalides après un redémarrage).")
+    logging.getLogger(__name__).warning(
+        "SECRET_KEY absente du .env : clé aléatoire temporaire "
+        "(les jetons seront invalides après un redémarrage)."
+    )
 
 # Hachage factice : sert à garder le même temps de réponse quand l'email n'existe pas
 # (sinon, mesurer le temps de réponse révélerait quels emails ont un compte).
@@ -38,8 +41,10 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, password_hash: str | None) -> bool:
     """Vrai si le mot de passe correspond au hachage. Faux pour un hachage invalide (ex. « ! »)."""
     try:
-        return bcrypt.checkpw(password.encode("utf-8"), (password_hash or _DUMMY_HASH).encode())
-    except ValueError:            # « ! » (compte de démonstration) n'est pas un hachage bcrypt
+        return bcrypt.checkpw(
+            password.encode("utf-8"), (password_hash or _DUMMY_HASH).encode()
+        )
+    except ValueError:  # « ! » (compte de démonstration) n'est pas un hachage bcrypt
         return False
 
 
@@ -50,7 +55,11 @@ def dummy_verify(password: str) -> None:
 
 def create_access_token(user_id: int) -> str:
     now = datetime.now(timezone.utc)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes)}
+    payload = {
+        "sub": str(user_id),
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.access_token_minutes),
+    }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 

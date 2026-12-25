@@ -19,5 +19,10 @@ extend-exclude = [".venv", "mlruns", "data/public", "experiments/cache"]
 # E : erreurs de style PEP 8   F : erreurs logiques (Pyflakes)   I : ordre des imports (isort)
 select = ["E", "F", "I"]
 
+[tool.ruff.lint.pycodestyle]
+# Black coupe les lignes de CODE à 88 caractères, mais il ne coupe jamais un commentaire ni un texte.
+# Les commentaires (en français, pédagogiques) sont donc tolérés jusqu'à 120 caractères.
+max-line-length = 120
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

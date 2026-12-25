@@ -8,6 +8,7 @@ Trois objets, créés une seule fois au démarrage et partagés par tout le proj
 - `session_scope()` : ouvre une session, VALIDE si tout s'est bien passé, ANNULE en cas d'erreur,
                    et la ferme dans tous les cas. On ne laisse jamais une base à moitié modifiée.
 """
+
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, event
@@ -26,6 +27,7 @@ def make_engine(url: str):
         def _foreign_keys_on(dbapi_conn, _):
             # SQLite n'applique les clés étrangères (ON DELETE CASCADE...) que si on le lui demande
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
         return eng
     # pool_pre_ping : vérifie qu'une connexion du stock est toujours vivante avant de s'en servir
     return create_engine(url, pool_pre_ping=True)
@@ -41,9 +43,9 @@ def session_scope():
     db: Session = SessionLocal()
     try:
         yield db
-        db.commit()        # tout s'est bien passé : on enregistre
+        db.commit()  # tout s'est bien passé : on enregistre
     except Exception:
-        db.rollback()      # une erreur : on annule TOUT ce qui a été fait dans la session
+        db.rollback()  # une erreur : on annule TOUT ce qui a été fait dans la session
         raise
     finally:
         db.close()

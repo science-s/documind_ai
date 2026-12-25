@@ -18,22 +18,24 @@ Ce script :
     python -m experiments.eval_classification --no-llm   # le synthétique reste-t-il bon ?
     python -m experiments.eval_real classification       # avant / après sur les documents de test
 """
+
 import json
 import shutil
 import sys
 
+from app.config import settings  # noqa: E402
 from experiments.common import DATA
 from experiments.eval_real import read_texts
 from experiments.real_data import load_all, load_training
-
-from app.config import settings  # noqa: E402
 
 EXTRA = DATA / "public" / "extra"
 FOLDERS = {"SROIE": "sroie", "XFUND-fr": "xfund_fr", "RVL-CDIP": "rvl_cdip"}
 
 
 def baseline_path():
-    return settings.classifier_model_path.with_name("tfidf_classifier_synthetique.joblib")
+    return settings.classifier_model_path.with_name(
+        "tfidf_classifier_synthetique.joblib"
+    )
 
 
 def main() -> None:
@@ -44,26 +46,40 @@ def main() -> None:
 
     train, test = load_training(), load_all()
     if not train:
-        sys.exit("Aucun document d'entraînement : lancez d'abord  python data/public/download.py")
+        sys.exit(
+            "Aucun document d'entraînement : lancez d'abord  python data/public/download.py"
+        )
     common_ids = {d["id"] for d in train} & {d["id"] for d in test}
     common_files = {d["path"].name for d in train} & {d["path"].name for d in test}
     if common_ids or common_files:
-        sys.exit(f"ERREUR : documents à la fois en entraînement et en test : {sorted(common_ids | common_files)[:5]}")
-    print(f"Vérifié : {len(train)} documents d'entraînement, aucun parmi les {len(test)} documents de test.")
+        sys.exit(
+            f"ERREUR : documents à la fois en entraînement et en test : {sorted(common_ids | common_files)[:5]}"
+        )
+    print(
+        f"Vérifié : {len(train)} documents d'entraînement, aucun parmi les {len(test)} documents de test."
+    )
 
     texts = read_texts(train, True)
     for d in train:
         folder = EXTRA / FOLDERS[d["source"]]
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{d['id']}.json").write_text(
-            json.dumps({"text": texts[d["id"]]["text"], "category": d["category"]}, ensure_ascii=False),
-            encoding="utf-8")
+            json.dumps(
+                {"text": texts[d["id"]]["text"], "category": d["category"]},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
     counts = {}
     for d in train:
-        counts[(d["source"], d["category"])] = counts.get((d["source"], d["category"]), 0) + 1
+        counts[(d["source"], d["category"])] = (
+            counts.get((d["source"], d["category"]), 0) + 1
+        )
     for (source, cat), n in sorted(counts.items()):
         print(f"  {source:9s} {cat:11s} {n}")
-    print(f"Textes écrits dans {EXTRA.relative_to(DATA.parent)}. Étape suivante : python -m experiments.train_classifier")
+    print(
+        f"Textes écrits dans {EXTRA.relative_to(DATA.parent)}. Étape suivante : python -m experiments.train_classifier"
+    )
 
 
 if __name__ == "__main__":

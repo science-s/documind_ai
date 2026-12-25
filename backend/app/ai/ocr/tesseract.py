@@ -7,6 +7,7 @@ On utilise `image_to_data` (et non `image_to_string`) car il renvoie, pour chaqu
 position ET sa confiance. On reconstruit les lignes et on calcule la confiance moyenne en un
 seul passage. Cette confiance servira à décider si un document doit être vérifié.
 """
+
 import os
 import platform
 
@@ -37,8 +38,9 @@ class TesseractEngine(OCREngine):
         self.config = f"--oem 1 --psm {psm}"
 
     def image_to_text(self, image: np.ndarray) -> tuple[str, float | None]:
-        data = pytesseract.image_to_data(image, lang=self.lang, config=self.config,
-                                         output_type=Output.DICT)
+        data = pytesseract.image_to_data(
+            image, lang=self.lang, config=self.config, output_type=Output.DICT
+        )
         lines: dict[tuple, list[str]] = {}
         confs = []
         for i, word in enumerate(data["text"]):
@@ -49,7 +51,7 @@ class TesseractEngine(OCREngine):
             key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
             lines.setdefault(key, []).append(word)
             conf = float(data["conf"][i])
-            if conf >= 0:                  # -1 = pas de confiance pour cet élément
-                confs.append(conf / 100)   # Tesseract donne 0..100, on ramène à 0..1
+            if conf >= 0:  # -1 = pas de confiance pour cet élément
+                confs.append(conf / 100)  # Tesseract donne 0..100, on ramène à 0..1
         text = "\n".join(" ".join(words) for _, words in sorted(lines.items()))
         return text, (sum(confs) / len(confs)) if confs else None

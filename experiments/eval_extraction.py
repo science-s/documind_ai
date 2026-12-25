@@ -22,10 +22,9 @@ Validation contre test : pour régler un choix de conception (par exemple la rè
 on mesure sur des documents d'ENTRAÎNEMENT (`--split train`), jamais sur le test. Le test ne sert
 qu'à la mesure finale ; le régler en le regardant serait une fuite d'information.
 """
+
 import argparse
 import time
-
-from experiments.common import CACHE, FieldScorer, load_docs, md_table, native_text, ocr_texts, values_match, write_csv
 
 from app.ai import llm_client  # noqa: E402
 from app.ai.extraction.hybrid import HybridExtractor  # noqa: E402
@@ -33,27 +32,59 @@ from app.ai.extraction.llm import LLMExtractor  # noqa: E402
 from app.ai.extraction.rules import RulesExtractor  # noqa: E402
 from app.ai.extraction.validators import validate  # noqa: E402
 from app.config import settings  # noqa: E402
+from experiments.common import (
+    CACHE,
+    FieldScorer,
+    load_docs,
+    md_table,
+    native_text,
+    ocr_texts,
+    values_match,
+    write_csv,
+)
 
 
-def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = None, show_errors: bool = True,
-        split: str = "test", use_cache: bool = True):
-    docs = [d for d in load_docs(split) if d["category"] != "autre"]   # « autre » n'a pas de champs
+def run(
+    engine: str = "tesseract",
+    use_llm: bool = True,
+    limit: int | None = None,
+    show_errors: bool = True,
+    split: str = "test",
+    use_cache: bool = True,
+):
+    docs = [
+        d for d in load_docs(split) if d["category"] != "autre"
+    ]  # « autre » n'a pas de champs
     if limit:
-        docs = docs[::max(1, len(docs) // limit)][:limit]               # échantillon réparti sur les catégories
+        docs = docs[:: max(1, len(docs) // limit)][
+            :limit
+        ]  # échantillon réparti sur les catégories
     ocr = ocr_texts(docs, engine, preprocess=True)
     ocr_name = f"OCR {engine}"
-    inputs = {"texte natif": {d["id"]: native_text(d["pdf"]) for d in docs},
-              ocr_name: {d["id"]: ocr[d["id"]]["text"] for d in docs}}
+    inputs = {
+        "texte natif": {d["id"]: native_text(d["pdf"]) for d in docs},
+        ocr_name: {d["id"]: ocr[d["id"]]["text"] for d in docs},
+    }
 
-    plans = [("texte natif", "règles", RulesExtractor()), (ocr_name, "règles", RulesExtractor())]
+    plans = [
+        ("texte natif", "règles", RulesExtractor()),
+        (ocr_name, "règles", RulesExtractor()),
+    ]
     if use_llm and llm_client.is_available():
         if use_cache:
             llm_client.enable_disk_cache(CACHE / "llm_cache.json")
-        plans += [(ocr_name, "llm", LLMExtractor()), (ocr_name, "hybride", HybridExtractor())]
-        print(f"LLM : {settings.ollama_model}. Comptez quelques secondes par document "
-              "(seulement la première fois, ensuite le cache répond).")
+        plans += [
+            (ocr_name, "llm", LLMExtractor()),
+            (ocr_name, "hybride", HybridExtractor()),
+        ]
+        print(
+            f"LLM : {settings.ollama_model}. Comptez quelques secondes par document "
+            "(seulement la première fois, ensuite le cache répond)."
+        )
     elif use_llm:
-        print(f"Ollama injoignable ou modèle {settings.ollama_model} absent : règles seules.")
+        print(
+            f"Ollama injoignable ou modèle {settings.ollama_model} absent : règles seules."
+        )
 
     summary_rows, field_rows, errors = [], [], {}
     for input_name, ext_name, ext in plans:
@@ -68,17 +99,32 @@ def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = Non
             by_cat.setdefault(d["category"], FieldScorer()).add(d["fields"], pred)
             for k, v in d["fields"].items():
                 if not values_match(v, pred.get(k)):
-                    errors.setdefault((input_name, ext_name, k), []).append((d["id"], v, pred.get(k)))
+                    errors.setdefault((input_name, ext_name, k), []).append(
+                        (d["id"], v, pred.get(k))
+                    )
             if ext_name != "règles" and i % 10 == 0:
                 print(f"  {ext_name} : {i}/{len(docs)} documents")
         seconds = (time.perf_counter() - t0) / len(docs)
         from_cache = llm_client.STATS["cached"] - cached_before
-        summary_rows.append({"entree": input_name, "extracteur": ext_name, **scorer.summary(),
-                             # une réponse du cache ne coûte rien : on n'affiche pas un faux 0,0 s
-                             "secondes_par_doc": "cache" if from_cache else round(seconds, 2)})
+        summary_rows.append(
+            {
+                "entree": input_name,
+                "extracteur": ext_name,
+                **scorer.summary(),
+                # une réponse du cache ne coûte rien : on n'affiche pas un faux 0,0 s
+                "secondes_par_doc": "cache" if from_cache else round(seconds, 2),
+            }
+        )
         for cat, sc in by_cat.items():
             for row in sc.per_field():
-                field_rows.append({"entree": input_name, "extracteur": ext_name, "categorie": cat, **row})
+                field_rows.append(
+                    {
+                        "entree": input_name,
+                        "extracteur": ext_name,
+                        "categorie": cat,
+                        **row,
+                    }
+                )
     llm_client.save_disk_cache()
 
     suffix = "" if split == "test" else f"_{split}"
@@ -90,17 +136,29 @@ def run(engine: str = "tesseract", use_llm: bool = True, limit: int | None = Non
     table = {}
     for r in field_rows:
         if r["entree"] == ocr_name:
-            table.setdefault((r["categorie"], r["champ"]), {})[r["extracteur"]] = r["f1"]
+            table.setdefault((r["categorie"], r["champ"]), {})[r["extracteur"]] = r[
+                "f1"
+            ]
     names = [e for i, e, _ in plans if i == ocr_name]
     print("F1 par champ (texte OCR) :")
-    print(md_table([{"categorie": c, "champ": f, **{f"f1_{n}": v.get(n) for n in names}}
-                    for (c, f), v in sorted(table.items())]))
+    print(
+        md_table(
+            [
+                {"categorie": c, "champ": f, **{f"f1_{n}": v.get(n) for n in names}}
+                for (c, f), v in sorted(table.items())
+            ]
+        )
+    )
     if show_errors:
         print("Exemples d'erreurs (texte OCR) — attendu / extrait :")
-        for (inp, ext, field), errs in sorted(errors.items(), key=lambda kv: (kv[0][1], -len(kv[1]))):
+        for (inp, ext, field), errs in sorted(
+            errors.items(), key=lambda kv: (kv[0][1], -len(kv[1]))
+        ):
             if inp == ocr_name:
-                print(f"  [{ext}] {field} ({len(errs)} erreurs) : " +
-                      " ; ".join(f"{gt!r} / {pred!r}" for _, gt, pred in errs[:2]))
+                print(
+                    f"  [{ext}] {field} ({len(errs)} erreurs) : "
+                    + " ; ".join(f"{gt!r} / {pred!r}" for _, gt, pred in errs[:2])
+                )
     print("\nRésultats enregistrés dans experiments/results/exp3_extraction_*.csv")
     return summary_rows, field_rows
 
@@ -110,7 +168,13 @@ if __name__ == "__main__":
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--split", default="test", choices=["test", "train"])
-    ap.add_argument("--no-cache", action="store_true", help="interroge vraiment le LLM pour mesurer son temps")
+    ap.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="interroge vraiment le LLM pour mesurer son temps",
+    )
     a = ap.parse_args()
-    print(f"Jeu évalué : {'TEST' if a.split == 'test' else 'VALIDATION (documents d entraînement)'}")
+    print(
+        f"Jeu évalué : {'TEST' if a.split == 'test' else 'VALIDATION (documents d entraînement)'}"
+    )
     run(use_llm=not a.no_llm, limit=a.limit, split=a.split, use_cache=not a.no_cache)

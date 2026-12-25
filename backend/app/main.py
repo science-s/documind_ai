@@ -7,6 +7,7 @@ par FastAPI, où l'on peut essayer chaque route.
 
 --reload : le serveur redémarre tout seul quand on modifie le code (développement seulement).
 """
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -18,15 +19,15 @@ from app.db.session import init_db
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()          # au démarrage : crée les tables manquantes (sans toucher aux données)
-    yield              # le serveur tourne ; rien à faire à l'arrêt
+    init_db()  # au démarrage : crée les tables manquantes (sans toucher aux données)
+    yield  # le serveur tourne ; rien à faire à l'arrêt
 
 
 app = FastAPI(
     title="DocuSense",
     version="0.10.0",
     description="Numérisation, classification et extraction intelligente de documents "
-                "(factures et reçus, attestations, formulaires), avec validation humaine.",
+    "(factures et reçus, attestations, formulaires), avec validation humaine.",
     lifespan=lifespan,
 )
 

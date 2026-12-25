@@ -2,10 +2,17 @@
 
 Lancer depuis la racine du projet :  python -m pytest tests -v
 """
+
 import pytest
 
-from app.ai.extraction.normalize import (canonical, detect_currency, normalize_amount,
-                                         normalize_date, normalize_ice, normalize_value)
+from app.ai.extraction.normalize import (
+    canonical,
+    detect_currency,
+    normalize_amount,
+    normalize_date,
+    normalize_ice,
+    normalize_value,
+)
 from app.schemas.fields import CATEGORIES, get_specs
 
 
@@ -31,34 +38,40 @@ def test_categorie_inconnue_refusee():
 
 
 # ----------------------------------------------------------------- dates
-@pytest.mark.parametrize("brut, attendu", [
-    ("14/11/2026", "2026-11-14"),
-    ("14-11-2026", "2026-11-14"),
-    ("14.11.2026", "2026-11-14"),
-    ("2026-11-14", "2026-11-14"),
-    ("14 novembre 2026", "2026-11-14"),
-    ("1er mars 2025", "2025-03-01"),
-    ("3 février 2026", "2026-02-03"),
-    ("Fait à Rabat, le 05/01/26", "2026-01-05"),
-    ("31/02/2026", None),           # date impossible
-    ("pas de date ici", None),
-])
+@pytest.mark.parametrize(
+    "brut, attendu",
+    [
+        ("14/11/2026", "2026-11-14"),
+        ("14-11-2026", "2026-11-14"),
+        ("14.11.2026", "2026-11-14"),
+        ("2026-11-14", "2026-11-14"),
+        ("14 novembre 2026", "2026-11-14"),
+        ("1er mars 2025", "2025-03-01"),
+        ("3 février 2026", "2026-02-03"),
+        ("Fait à Rabat, le 05/01/26", "2026-01-05"),
+        ("31/02/2026", None),  # date impossible
+        ("pas de date ici", None),
+    ],
+)
 def test_dates(brut, attendu):
     assert normalize_date(brut) == attendu
 
 
 # ----------------------------------------------------------------- montants
-@pytest.mark.parametrize("brut, attendu", [
-    ("1 234,56", 1234.56),          # style français
-    ("1.234,56", 1234.56),          # style français avec points
-    ("1,234.56", 1234.56),          # style anglais
-    ("1234.5 DH", 1234.5),
-    ("3 600,00 MAD", 3600.0),
-    ("72,99", 72.99),
-    ("12 000", 12000.0),
-    (1500, 1500.0),
-    ("aucun montant", None),
-])
+@pytest.mark.parametrize(
+    "brut, attendu",
+    [
+        ("1 234,56", 1234.56),  # style français
+        ("1.234,56", 1234.56),  # style français avec points
+        ("1,234.56", 1234.56),  # style anglais
+        ("1234.5 DH", 1234.5),
+        ("3 600,00 MAD", 3600.0),
+        ("72,99", 72.99),
+        ("12 000", 12000.0),
+        (1500, 1500.0),
+        ("aucun montant", None),
+    ],
+)
 def test_montants(brut, attendu):
     assert normalize_amount(brut) == attendu
 

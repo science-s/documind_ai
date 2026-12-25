@@ -1,4 +1,5 @@
 """Tests de l'étape 2 : le générateur produit des documents cohérents avec leur vérité terrain."""
+
 import json
 import sys
 from pathlib import Path
@@ -15,14 +16,18 @@ from app.schemas.fields import get_specs  # noqa: E402
 def dataset(tmp_path_factory):
     out = tmp_path_factory.mktemp("synthetic")
     generate.build(out, n_train=3, n_test=1, seed=1)
-    return out, [json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*/*/*.json")]
+    return out, [
+        json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*/*/*.json")
+    ]
 
 
 def test_chaque_document_a_ses_trois_fichiers(dataset):
     out, docs = dataset
     for d in docs:
         folder = out / d["split"] / d["category"]
-        assert (folder / f"{d['id']}.pdf").exists() and (folder / f"{d['id']}.png").exists()
+        assert (folder / f"{d['id']}.pdf").exists() and (
+            folder / f"{d['id']}.png"
+        ).exists()
 
 
 def test_separation_par_gabarit(dataset):

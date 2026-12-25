@@ -18,12 +18,12 @@
 
 Ces fichiers ne vont pas sur GitHub (.gitignore) : ils contiennent des informations personnelles.
 """
+
 import json
 import sys
 
-from experiments.real_data import REAL
-
 from app.schemas.fields import CATEGORIES, SUBTYPES, get_specs  # noqa: E402
+from experiments.real_data import REAL
 
 EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
 
@@ -31,22 +31,39 @@ EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
 def main() -> None:
     files = [p for p in sorted(REAL.rglob("*")) if p.suffix.lower() in EXTENSIONS]
     if not files:
-        sys.exit(f"Aucun document dans {REAL}. Rangez-les d'abord : data/real/<catégorie>/<sous-type>/<nom>.jpg")
+        sys.exit(
+            f"Aucun document dans {REAL}. Rangez-les d'abord : data/real/<catégorie>/<sous-type>/<nom>.jpg"
+        )
     created, problems = 0, []
     for path in files:
         parts = path.relative_to(REAL).parts[:-1]
         category = parts[0] if parts else None
         subtype = parts[1] if len(parts) > 1 else None
-        if category not in CATEGORIES or (category != "autre" and subtype not in SUBTYPES[category]):
-            problems.append(f"{path.relative_to(REAL)} : dossier attendu <catégorie>/<sous-type>, "
-                            f"catégories {CATEGORIES}, sous-types {SUBTYPES}")
+        if category not in CATEGORIES or (
+            category != "autre" and subtype not in SUBTYPES[category]
+        ):
+            problems.append(
+                f"{path.relative_to(REAL)} : dossier attendu <catégorie>/<sous-type>, "
+                f"catégories {CATEGORIES}, sous-types {SUBTYPES}"
+            )
             continue
         js = path.with_suffix(".json")
         if js.exists():
             continue
         fields = {s.name: None for s in get_specs(category, subtype)}
-        js.write_text(json.dumps({"category": category, "subtype": subtype, "complet": False, "fields": fields},
-                                 ensure_ascii=False, indent=2), encoding="utf-8")
+        js.write_text(
+            json.dumps(
+                {
+                    "category": category,
+                    "subtype": subtype,
+                    "complet": False,
+                    "fields": fields,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         created += 1
     print(f"{len(files)} documents, {created} fichiers .json créés (à remplir).")
     for p in problems:

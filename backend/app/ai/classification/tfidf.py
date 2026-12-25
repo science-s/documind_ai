@@ -20,6 +20,7 @@ Deux idées importantes :
 - sous un seuil de probabilité (0,6), le document est classé « autre » au lieu d'être
   forcé dans une catégorie.
 """
+
 from pathlib import Path
 
 import joblib
@@ -27,17 +28,31 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-from app.ai.classification.base import ClassificationResult, Classifier, clean_for_classification
+from app.ai.classification.base import (
+    ClassificationResult,
+    Classifier,
+    clean_for_classification,
+)
 
 
 def build_pipeline() -> Pipeline:
-    features = FeatureUnion([
-        # mots seuls et paires de mots (« total ttc »), présents dans au moins 2 documents
-        ("words", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
-        # morceaux de 3 à 5 caractères, pris à l'intérieur des mots
-        ("chars", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=2,
-                                  sublinear_tf=True, max_features=30000)),
-    ])
+    features = FeatureUnion(
+        [
+            # mots seuls et paires de mots (« total ttc »), présents dans au moins 2 documents
+            ("words", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
+            # morceaux de 3 à 5 caractères, pris à l'intérieur des mots
+            (
+                "chars",
+                TfidfVectorizer(
+                    analyzer="char_wb",
+                    ngram_range=(3, 5),
+                    min_df=2,
+                    sublinear_tf=True,
+                    max_features=30000,
+                ),
+            ),
+        ]
+    )
     # class_weight="balanced" : chaque catégorie compte autant, même si elle a moins d'exemples
     clf = LogisticRegression(max_iter=2000, C=5.0, class_weight="balanced")
     return Pipeline([("features", features), ("clf", clf)])
@@ -52,11 +67,17 @@ def train(texts: list[str], labels: list[str]) -> Pipeline:
 class TfidfClassifier(Classifier):
     name = "tfidf"
 
-    def __init__(self, model_path: Path | None = None, threshold: float = 0.6, pipeline: Pipeline | None = None):
+    def __init__(
+        self,
+        model_path: Path | None = None,
+        threshold: float = 0.6,
+        pipeline: Pipeline | None = None,
+    ):
         if pipeline is None:
             if model_path is None or not Path(model_path).exists():
                 raise FileNotFoundError(
-                    f"Modèle introuvable : {model_path}. Lancez d'abord `python -m experiments.train_classifier`.")
+                    f"Modèle introuvable : {model_path}. Lancez d'abord `python -m experiments.train_classifier`."
+                )
             pipeline = joblib.load(model_path)
         self.pipeline = pipeline
         self.threshold = threshold
@@ -72,7 +93,9 @@ class TfidfClassifier(Classifier):
         scores = {c: round(float(p), 4) for c, p in zip(self.pipeline.classes_, proba)}
         best = max(scores, key=scores.get)
         if scores[best] < self.threshold:
-            return ClassificationResult("autre", scores.get("autre", 1 - scores[best]), scores)
+            return ClassificationResult(
+                "autre", scores.get("autre", 1 - scores[best]), scores
+            )
         return ClassificationResult(best, scores[best], scores)
 
     def top_features(self, n: int = 8) -> dict[str, list[str]]:
@@ -82,6 +105,10 @@ class TfidfClassifier(Classifier):
         out = {}
         for cls, row in zip(self.pipeline.classes_, coefs):
             best = row.argsort()[::-1]
-            words = [names[i].split("__", 1)[1] for i in best if names[i].startswith("words__")][:n]
+            words = [
+                names[i].split("__", 1)[1]
+                for i in best
+                if names[i].startswith("words__")
+            ][:n]
             out[cls] = words
         return out

@@ -1,4 +1,5 @@
 """Tests de l'étape 4 : classification."""
+
 import random
 
 import pytest
@@ -9,18 +10,26 @@ from app.ai.classification.tfidf import TfidfClassifier, train
 from experiments.train_classifier import ocr_noise
 
 TEXTES = {
-    "facture": ["FACTURE N° FA-2026-0042 Total HT 3 000,00 TVA 20% 600,00 Total TTC 3 600,00 DH",
-                "Facture n° INV-12 Date : 01/02/2026 Montant HT 100,00 TVA 20,00 Net à payer 120,00",
-                "TICKET DE CAISSE 2 x Pain 3,00 TOTAL : 6,00 DH Espèces : 10,00 Rendu : 4,00"],
-    "attestation": ["ATTESTATION DE SCOLARITÉ Le Directeur atteste que Mme Salma BENNANI est inscrite",
-                    "Nous attestons que M. Omar ALAOUI est employé en qualité d'ingénieur depuis 2020",
-                    "La société atteste que Mme Hiba TAZI a effectué un stage du 01/03 au 30/06"],
-    "formulaire": ["FICHE D'INSCRIPTION Nom : ALAOUI Prénom : Omar Date de naissance : 01/01/2000",
-                   "DEMANDE DE CONGÉ Nom : TAZI Prénom : Hiba Matricule : M123 Motif : repos",
-                   "Formulaire d'inscription Nom : BERRADA Prénom : Sara Code Massar : D123456"],
-    "autre": ["Madame, Monsieur, je vous écris pour une demande de rendez-vous concernant mon dossier",
-              "COMPTE RENDU DE RÉUNION Participants : Omar, Sara. Points abordés : planning, budget",
-              "Curriculum vitae Expérience professionnelle Formation Compétences Python, SQL"],
+    "facture": [
+        "FACTURE N° FA-2026-0042 Total HT 3 000,00 TVA 20% 600,00 Total TTC 3 600,00 DH",
+        "Facture n° INV-12 Date : 01/02/2026 Montant HT 100,00 TVA 20,00 Net à payer 120,00",
+        "TICKET DE CAISSE 2 x Pain 3,00 TOTAL : 6,00 DH Espèces : 10,00 Rendu : 4,00",
+    ],
+    "attestation": [
+        "ATTESTATION DE SCOLARITÉ Le Directeur atteste que Mme Salma BENNANI est inscrite",
+        "Nous attestons que M. Omar ALAOUI est employé en qualité d'ingénieur depuis 2020",
+        "La société atteste que Mme Hiba TAZI a effectué un stage du 01/03 au 30/06",
+    ],
+    "formulaire": [
+        "FICHE D'INSCRIPTION Nom : ALAOUI Prénom : Omar Date de naissance : 01/01/2000",
+        "DEMANDE DE CONGÉ Nom : TAZI Prénom : Hiba Matricule : M123 Motif : repos",
+        "Formulaire d'inscription Nom : BERRADA Prénom : Sara Code Massar : D123456",
+    ],
+    "autre": [
+        "Madame, Monsieur, je vous écris pour une demande de rendez-vous concernant mon dossier",
+        "COMPTE RENDU DE RÉUNION Participants : Omar, Sara. Points abordés : planning, budget",
+        "Curriculum vitae Expérience professionnelle Formation Compétences Python, SQL",
+    ],
 }
 
 
@@ -32,7 +41,10 @@ def petit_modele():
 
 
 def test_nettoyage_remplace_chiffres_et_accents():
-    assert clean_for_classification("Total TTC : 3 600,00 DH — Été") == "total ttc : 0 000,00 dh — ete"
+    assert (
+        clean_for_classification("Total TTC : 3 600,00 DH — Été")
+        == "total ttc : 0 000,00 dh — ete"
+    )
 
 
 def test_mots_cles_facture_et_autre():

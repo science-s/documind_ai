@@ -1,4 +1,5 @@
 """Tests de l'étape 5 : extraction par règles et contrôles de cohérence."""
+
 from datetime import date
 
 from app.ai.extraction.rules import RulesExtractor, detect_subtype
@@ -53,7 +54,7 @@ def test_attestation_ignore_la_date_de_naissance():
     v = RulesExtractor().extract(ATTESTATION, "attestation").values()
     assert v["type_attestation"] == "scolarite"
     assert v["beneficiaire"] == "Salma BENNANI"
-    assert v["date_delivrance"] == "2026-11-10"          # et non le 04/02/2002
+    assert v["date_delivrance"] == "2026-11-10"  # et non le 04/02/2002
     assert v["reference"] == "ATT/2026/123"
     assert "2026/2027" in v["periode"]
 
@@ -61,14 +62,17 @@ def test_attestation_ignore_la_date_de_naissance():
 def test_nom_coupe_sur_deux_lignes():
     """Le cas découvert à l'étape 2 : « Nada EL » / « AMRANI »."""
     texte = ATTESTATION.replace("Mme Salma BENNANI, née", "Mme Nada EL\nAMRANI, née")
-    assert RulesExtractor().extract(texte, "attestation").values()["beneficiaire"] == "Nada EL AMRANI"
+    assert (
+        RulesExtractor().extract(texte, "attestation").values()["beneficiaire"]
+        == "Nada EL AMRANI"
+    )
 
 
 def test_formulaire_nom_et_prenom_sur_la_meme_ligne():
     v = RulesExtractor().extract(FORMULAIRE, "formulaire").values()
     assert detect_subtype(FORMULAIRE, "formulaire") == "conge"
     assert (v["nom"], v["prenom"]) == ("ALAOUI", "Omar")
-    assert v["date"] == "2026-11-14"                     # ni naissance, ni début, ni fin
+    assert v["date"] == "2026-11-14"  # ni naissance, ni début, ni fin
     assert v["numero_dossier"] == "M12345"
     assert v["objet"] == "Congé annuel"
 
@@ -93,7 +97,9 @@ def test_montant_manquant_deduit():
 
 
 def test_date_future_simple_avertissement():
-    res = validate(RulesExtractor().extract(FACTURE, "facture"), FACTURE, today=date(2026, 1, 1))
+    res = validate(
+        RulesExtractor().extract(FACTURE, "facture"), FACTURE, today=date(2026, 1, 1)
+    )
     assert "date_future" in res.fields["date"].flags
     assert not has_blocking_flags(res)
 
@@ -107,5 +113,5 @@ def test_champ_obligatoire_manquant():
 
 def test_valeur_ancree_dans_le_texte():
     assert is_grounded("Atlas Digital SARL", FACTURE)
-    assert is_grounded("Atlas Digita1 SARL", FACTURE)    # petite erreur d'OCR tolérée
+    assert is_grounded("Atlas Digita1 SARL", FACTURE)  # petite erreur d'OCR tolérée
     assert not is_grounded("Maghreb Logistique SA", FACTURE)

@@ -8,6 +8,7 @@ Règle simple qui fait gagner du temps ET des erreurs :
 L'interface `OCREngine` permet de brancher plusieurs moteurs (Tesseract maintenant,
 PaddleOCR en option) sans changer le reste du code.
 """
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,21 +16,25 @@ from pathlib import Path
 import numpy as np
 import pymupdf
 
-MIN_NATIVE_CHARS = 40   # moins de 40 caractères sur une page : on la considère comme scannée
-RENDER_DPI = 300        # résolution conseillée pour l'OCR (points par pouce)
+# moins de 40 caractères sur une page : on la considère comme scannée
+MIN_NATIVE_CHARS = 40
+RENDER_DPI = 300  # résolution conseillée pour l'OCR (points par pouce)
 
 
 @dataclass
 class OCRResult:
     text: str
-    confidence: float | None      # confiance moyenne de l'OCR (0..1), None pour un texte natif
+    confidence: (
+        float | None
+    )  # confiance moyenne de l'OCR (0..1), None pour un texte natif
     pages: int = 1
-    source: str = "ocr"           # "native" (texte du PDF) ou "ocr"
+    source: str = "ocr"  # "native" (texte du PDF) ou "ocr"
     page_texts: list[str] = field(default_factory=list)
 
 
 class OCREngine(ABC):
     """Contrat que doit respecter tout moteur OCR : une image en entrée, du texte en sortie."""
+
     name = "base"
 
     @abstractmethod
@@ -40,13 +45,16 @@ class OCREngine(ABC):
 def load_image(path: Path) -> np.ndarray:
     """Ouvre une image et respecte l'orientation enregistrée par l'appareil photo (EXIF)."""
     from PIL import Image, ImageOps
+
     img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     return np.array(img)
 
 
 def _pixmap_to_array(pix: pymupdf.Pixmap) -> np.ndarray:
     """Page PDF rendue en image (Pixmap PyMuPDF) -> tableau numpy RGB."""
-    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+        pix.height, pix.width, pix.n
+    )
     return arr[:, :, :3].copy() if pix.n >= 3 else np.repeat(arr, 3, axis=2)
 
 
@@ -54,11 +62,13 @@ class DocumentReader:
     def __init__(self, engine: OCREngine, preprocess: bool = True, max_pages: int = 5):
         self.engine = engine
         self.preprocess = preprocess
-        self.max_pages = max_pages    # limite : un PDF de 200 pages ne doit pas bloquer le serveur
+        # limite : un PDF de 200 pages ne doit pas bloquer le serveur
+        self.max_pages = max_pages
 
     def _ocr(self, image: np.ndarray) -> tuple[str, float | None]:
         if self.preprocess:
             from app.ai.ocr.preprocess import preprocess_image
+
             image = preprocess_image(image)
         return self.engine.image_to_text(image)
 
@@ -67,7 +77,9 @@ class DocumentReader:
         # Cas 1 : une image -> OCR obligatoire
         if mime_type != "application/pdf":
             text, conf = self._ocr(load_image(path))
-            return OCRResult(text=text, confidence=conf, pages=1, source="ocr", page_texts=[text])
+            return OCRResult(
+                text=text, confidence=conf, pages=1, source="ocr", page_texts=[text]
+            )
 
         # Cas 2 : un PDF -> page par page, texte natif si possible, sinon OCR
         texts, confs, used_ocr = [], [], False
@@ -79,7 +91,7 @@ class DocumentReader:
                     texts.append(native)
                     continue
                 used_ocr = True
-                pix = page.get_pixmap(dpi=RENDER_DPI)          # la page devient une image
+                pix = page.get_pixmap(dpi=RENDER_DPI)  # la page devient une image
                 text, conf = self._ocr(_pixmap_to_array(pix))
                 texts.append(text)
                 if conf is not None:
@@ -96,7 +108,11 @@ class DocumentReader:
 def get_ocr_engine(name: str = "tesseract", lang: str = "fra+eng") -> OCREngine:
     """Fabrique : renvoie le moteur demandé dans la configuration."""
     if name == "paddle":
-        from app.ai.ocr.paddle import PaddleEngine   # option, ajoutée plus tard si besoin
+        from app.ai.ocr.paddle import (
+            PaddleEngine,
+        )  # option, ajoutée plus tard si besoin
+
         return PaddleEngine(lang=lang)
     from app.ai.ocr.tesseract import TesseractEngine
+
     return TesseractEngine(lang=lang)

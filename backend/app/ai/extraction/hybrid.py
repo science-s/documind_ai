@@ -13,13 +13,14 @@ ont trouvé le libellé. Le LLM n'intervient que là où les règles sont faible
    REPLI (confiance < 0,75, par exemple « la première ligne de l'en-tête » pour le fournisseur).
 Un seul appel au LLM par document, pour ces champs-là. Si Ollama est éteint : règles seules.
 """
+
 from app.ai.extraction.base import ExtractionResult, Extractor
 from app.ai.extraction.llm import llm_extract_fields
 from app.ai.extraction.rules import RulesExtractor
 from app.ai.llm_client import LLMUnavailable
 from app.schemas.fields import FieldSpec, get_specs
 
-WEAK_RULE_CONFIDENCE = 0.75   # en dessous : la règle a utilisé une solution de repli
+WEAK_RULE_CONFIDENCE = 0.75  # en dessous : la règle a utilisé une solution de repli
 
 
 def needs_llm(spec: FieldSpec, value, confidence: float) -> bool:
@@ -35,19 +36,31 @@ class HybridExtractor(Extractor):
     def __init__(self):
         self.rules = RulesExtractor()
 
-    def extract(self, text: str, category: str, subtype: str | None = None) -> ExtractionResult:
+    def extract(
+        self, text: str, category: str, subtype: str | None = None
+    ) -> ExtractionResult:
         result = self.rules.extract(text, category, subtype)
         specs = get_specs(category, result.subtype)
-        targets = [s for s in specs if needs_llm(s, result.fields[s.name].value, result.fields[s.name].confidence)]
+        targets = [
+            s
+            for s in specs
+            if needs_llm(
+                s, result.fields[s.name].value, result.fields[s.name].confidence
+            )
+        ]
         if not targets:
             return result
         try:
             llm_fields = llm_extract_fields(text, targets, result.subtype)
         except LLMUnavailable:
-            result.warnings.append("LLM indisponible : champs extraits par les règles uniquement.")
+            result.warnings.append(
+                "LLM indisponible : champs extraits par les règles uniquement."
+            )
             return result
         for s in targets:
-            if llm_fields[s.name].value is not None:     # le LLM ne remplace jamais une valeur par « rien »
+            if (
+                llm_fields[s.name].value is not None
+            ):  # le LLM ne remplace jamais une valeur par « rien »
                 result.fields[s.name] = llm_fields[s.name]
         return result
 
@@ -56,6 +69,7 @@ def get_extractor(name: str = "hybrid") -> Extractor:
     """Fabrique : renvoie l'extracteur demandé dans la configuration."""
     if name == "llm":
         from app.ai.extraction.llm import LLMExtractor
+
         return LLMExtractor()
     if name == "rules":
         return RulesExtractor()

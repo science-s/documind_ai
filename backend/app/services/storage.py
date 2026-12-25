@@ -8,6 +8,7 @@ Trois règles de sécurité :
    un nom comme « ../../config.py » ne peut donc pas écrire ailleurs que dans le dossier prévu.
 L'empreinte SHA-256 sert à détecter un fichier déjà importé.
 """
+
 import hashlib
 import uuid
 from dataclasses import dataclass
@@ -57,7 +58,9 @@ def inspect_bytes(data: bytes, max_mb: int | None = None) -> FileInfo:
     for signature, mime, ext in SIGNATURES:
         if data.startswith(signature):
             return FileInfo(mime, ext, len(data), hashlib.sha256(data).hexdigest())
-    raise UnsupportedType("Type de fichier non pris en charge : PDF, PNG ou JPEG uniquement.")
+    raise UnsupportedType(
+        "Type de fichier non pris en charge : PDF, PNG ou JPEG uniquement."
+    )
 
 
 def save_bytes(data: bytes, extension: str, folder: Path | None = None) -> Path:

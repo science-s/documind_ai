@@ -1,5 +1,5 @@
 """Tests de l'étape 3 : lecture des PDF natifs, OCR et prétraitement."""
-import shutil
+
 import sys
 from pathlib import Path
 
@@ -8,13 +8,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data" / "generator"))
 import generate  # noqa: E402
-
-from app.ai.ocr.base import DocumentReader, get_ocr_engine, load_image  # noqa: E402
-from app.ai.ocr.preprocess import estimate_skew, rotate  # noqa: E402
-
 import pytesseract  # noqa: E402
 
 import app.ai.ocr.tesseract  # noqa: E402,F401  (donne à pytesseract le chemin complet de tesseract.exe sous Windows)
+from app.ai.ocr.base import DocumentReader, get_ocr_engine, load_image  # noqa: E402
+from app.ai.ocr.preprocess import estimate_skew, rotate  # noqa: E402
 
 try:
     pytesseract.get_tesseract_version()
@@ -28,6 +26,7 @@ needs_tesseract = pytest.mark.skipif(not HAS_TESSERACT, reason="Tesseract non in
 def facture(tmp_path_factory):
     """Une facture générée, avec son PDF natif et une image propre."""
     import random
+
     random.seed(3)
     doc = generate.gen_facture(0)
     pdf_bytes, text = generate.render_pdf(doc)
@@ -40,9 +39,11 @@ def facture(tmp_path_factory):
 
 def test_pdf_natif_lu_sans_ocr(facture):
     folder, text, fields = facture
-    res = DocumentReader(engine=None, preprocess=False).read(folder / "f.pdf", "application/pdf")
+    res = DocumentReader(engine=None, preprocess=False).read(
+        folder / "f.pdf", "application/pdf"
+    )
     assert res.source == "native" and res.confidence is None
-    assert fields["numero_facture"] in res.text          # texte exact, aucune erreur possible
+    assert fields["numero_facture"] in res.text  # texte exact, aucune erreur possible
 
 
 @needs_tesseract
@@ -54,13 +55,17 @@ def test_ocr_sur_image_propre(facture):
     Le contenu est juste, mais le CER, qui compare des séquences, le compterait comme erreur.
     """
     folder, text, fields = facture
-    res = DocumentReader(get_ocr_engine("tesseract", "fra+eng"), preprocess=False).read(folder / "f.png", "image/png")
+    res = DocumentReader(get_ocr_engine("tesseract", "fra+eng"), preprocess=False).read(
+        folder / "f.png", "image/png"
+    )
     assert res.source == "ocr" and 0 < res.confidence <= 1
     assert fields["numero_facture"] in res.text
     assert fields["ice_fournisseur"] is None or fields["ice_fournisseur"] in res.text
     mots_attendus = set(text.split())
     mots_lus = set(res.text.split())
-    assert len(mots_attendus & mots_lus) / len(mots_attendus) > 0.85   # 85 % des mots retrouvés
+    assert (
+        len(mots_attendus & mots_lus) / len(mots_attendus) > 0.85
+    )  # 85 % des mots retrouvés
 
 
 def test_redressement_retrouve_l_angle(facture):
@@ -69,7 +74,10 @@ def test_redressement_retrouve_l_angle(facture):
     for angle in (-4.0, 2.5):
         penchee = rotate(gray, angle)
         estime = estimate_skew(penchee)
-        assert abs(estime + angle) <= 0.5, (angle, estime)  # l'angle de correction est l'opposé
+        assert abs(estime + angle) <= 0.5, (
+            angle,
+            estime,
+        )  # l'angle de correction est l'opposé
 
 
 def test_page_droite_non_tournee(facture):
