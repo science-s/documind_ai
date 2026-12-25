@@ -26,3 +26,23 @@ max-line-length = 120
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# Couverture : quelles lignes du code de l'APPLICATION sont exécutées par les tests ?
+# Racine du dépôt comme source : les chemins du rapport sont « backend/app/main.py »,
+# exactement ceux que SonarQube connaît (sur ce PC comme dans GitHub Actions).
+source = ["."]
+relative_files = true
+# Ce qui n'est PAS du code de l'application : les tests eux-mêmes, les expériences,
+# le générateur de données et les scripts d'administration.
+omit = [
+    "tests/*",
+    "experiments/*",
+    "data/*",
+    "scripts/*",
+    ".venv/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
